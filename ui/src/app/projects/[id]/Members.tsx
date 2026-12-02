@@ -1,0 +1,102 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Users, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { api, ProjectMember } from "@/lib/api";
+
+/** Who can see and change this project. Only owners and admins see this panel. */
+export function Members({ projectId }: { projectId: string }) {
+  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"editor" | "viewer">("viewer");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function load() {
+    try {
+      setMembers(await api.projects.members(projectId));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't load members");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); }, [projectId]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setBusy("add");
+    try {
+      await api.projects.addMember(projectId, email.trim(), role);
+      setEmail("");
+      toast.success("Member added");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't add member");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove(userId: string) {
+    setBusy(userId);
+    try {
+      await api.projects.removeMember(projectId, userId);
+      toast.success("Member removed");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't remove member");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="card overflow-hidden mt-6">
+      <div className="px-6 py-4 border-b border-canvas-border flex items-center gap-2">
+        <Users size={16} className="text-text-secondary" />
+        <h2 className="text-sm font-semibold text-text-primary">Members</h2>
+      </div>
+      <div className="p-6 space-y-4">
+        <p className="text-sm text-text-secondary">
+          Editors can deploy and change settings; viewers can only look. People need a ShipZen account
+          (they must have signed in once) before you can add them by email.
+        </p>
+        {loading ? (
+          <p className="text-sm text-text-secondary">Loading...</p>
+        ) : (
+          <ul className="divide-y divide-canvas-border">
+            {members.map((m) => (
+              <li key={m.user_id} className="flex items-center justify-between py-2 text-sm">
+                <span className="text-text-primary">{m.email ?? m.user_id}</span>
+                <span className="flex items-center gap-3">
+                  <span className="text-xs uppercase tracking-wide text-text-secondary">{m.role}</span>
+                  {m.role !== "owner" && (
+                    <button onClick={() => remove(m.user_id)} disabled={busy === m.user_id}
+                            className="text-text-secondary hover:text-red-500 disabled:opacity-50" aria-label="Remove member">
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={add} className="flex flex-col sm:flex-row gap-2">
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="their@email.com"
+                 className="input flex-1" />
+          <select value={role} onChange={(e) => setRole(e.target.value as "editor" | "viewer")} className="input sm:w-36">
+            <option value="viewer">Viewer</option>
+            <option value="editor">Editor</option>
+          </select>
+          <button type="submit" disabled={busy === "add"} className="btn-primary flex items-center gap-1.5 disabled:opacity-50">
+            <Plus size={14} /> Add
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

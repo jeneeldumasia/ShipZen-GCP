@@ -86,7 +86,10 @@ export interface Project {
   id: string;
   name: string;
   namespace: string;
-  status: "Provisioning" | "Ready" | "Terminating";
+  // "Failed": the controller hit an error; it retries automatically.
+  status: "Provisioning" | "Ready" | "Terminating" | "Failed";
+  // The caller's role on this project (from GET /projects/{id}).
+  my_role?: ProjectRole;
   created_at: string;
   deleted_at: string | null;
   webhook_secret?: string;
@@ -98,6 +101,29 @@ export interface Project {
 }
 
 export type InstanceSize = "small" | "medium" | "large";
+export type ProjectRole = "owner" | "editor" | "viewer" | "admin";
+
+export interface ProjectMember {
+  user_id: string;
+  email: string | null;
+  role: "owner" | "editor" | "viewer";
+}
+
+/** Owners, editors and admins may deploy; viewers only read. */
+export function canWrite(role?: ProjectRole): boolean {
+  return role === "owner" || role === "editor" || role === "admin";
+}
+
+/** Only owners and admins may delete a project or manage its members. */
+export function canManage(role?: ProjectRole): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** The release hostname slug, exactly as the controller builds it (_k8s_slug). */
+export function k8sSlug(value: string, maxLen = 40): string {
+  const slug = (value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug.slice(0, maxLen).replace(/^-+|-+$/g, "") || "app";
+}
 
 export interface Deployment {
   deployment_id: string;
@@ -106,7 +132,8 @@ export interface Deployment {
   image_uri: string;
   replicas: number;
   port: number;
-  state: "Queued" | "Building" | "Deploying" | "Verifying" | "Running" | "Failed" | "Retry" | "DLQ" | "Superseded";
+  // "Verifying" only appears on old rows; nothing sets it any more.
+  state: "Queued" | "Building" | "Deploying" | "Verifying" | "Running" | "Failed" | "Superseded";
   updated_at: string;
   last_error: string | null;
   created_at?: string;
@@ -139,7 +166,7 @@ export interface DetectedService {
 export interface Build {
   build_id: string;
   deployment_id: string;
-  s3_log_uri: string | null;
+  gcs_log_uri: string | null;
   status: "Success" | "Failed" | "In Progress";
   started_at: string;
   completed_at: string | null;
@@ -179,6 +206,7 @@ export const api = {
       body: JSON.stringify({ repo_url, branch }),
     }),
   users: {
+    me: () => request<{ user_id: string; email: string | null; role: string; is_admin: boolean }>("/users/me"),
     setNotifications: (email: boolean) =>
       request<{ email_notifications: boolean }>("/users/me/notifications", {
         method: "PUT",
@@ -190,14 +218,6 @@ export const api = {
       request<{ branches: string[]; total: number }>(
         `/github/branches?repo_url=${encodeURIComponent(repoUrl)}`
       ),
-  },
-
-  webhooks: {
-    install: (projectId: string, repoUrl: string) =>
-      request<{ message: string }>(`/projects/${projectId}/webhooks/install`, {
-        method: "POST",
-        body: JSON.stringify({ repo_url: repoUrl }),
-      }),
   },
 
   projects: {
@@ -214,6 +234,13 @@ export const api = {
     vanityStatus: (id: string) =>
       request<{ state: "none" | "waiting_for_release" | "pending" | "live"; hostname: string | null }>(
         `/projects/${id}/subdomain/status`),
+    members: (id: string) => request<ProjectMember[]>(`/projects/${id}/members`),
+    addMember: (id: string, email: string, role: "editor" | "viewer") =>
+      request<ProjectMember>(`/projects/${id}/members`, { method: "POST", body: JSON.stringify({ email, role }) }),
+    removeMember: (id: string, userId: string) =>
+      request<{ message: string }>(`/projects/${id}/members/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+    rollback: (id: string) =>
+      request<{ message?: string; deployment_id: string; instant?: boolean }>(`/projects/${id}/rollback`, { method: "POST" }),
     setSubdomain: (id: string, subdomain: string | null) =>
       request<Project & { vanity_url: string | null }>(`/projects/${id}/subdomain`, {
         method: "PUT",

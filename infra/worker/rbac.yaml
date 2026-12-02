@@ -12,7 +12,8 @@ rules:
   verbs: ["get", "list", "watch"]
 - apiGroups: [""]
   resources: ["secrets"]
-  verbs: ["create", "get", "delete", "list"]
+  # update: the worker replaces a leftover per-build secret on a 409 conflict.
+  verbs: ["create", "get", "update", "delete", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

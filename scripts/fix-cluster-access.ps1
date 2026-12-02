@@ -166,7 +166,7 @@ try {
 
 Write-Host ""
 Write-Host "Checking critical namespaces..." -ForegroundColor Yellow
-$namespaces = @("argocd", "shipzen-system", "shipzen-build", "keda", "external-secrets", "observability")
+$namespaces = @("argocd", "shipzen-system", "shipzen-build", "external-secrets", "observability")
 foreach ($ns in $namespaces) {
     $exists = kubectl get namespace $ns 2>$null
     if ($LASTEXITCODE -eq 0) {

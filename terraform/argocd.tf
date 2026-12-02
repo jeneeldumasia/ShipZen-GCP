@@ -10,6 +10,9 @@ resource "helm_release" "argocd" {
   name             = "argocd"
   repository       = "https://argoproj.github.io/argo-helm"
   chart            = "argo-cd"
+  # Pinned (was unpinned, so every fresh cluster pulled whatever was newest).
+  # Bump deliberately after reading the chart's upgrade notes.
+  version          = "10.20.4"
   namespace        = "argocd"
   create_namespace = true
 
@@ -104,7 +107,6 @@ spec:
         - shipzen-api=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/api
         - shipzen-controller=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/controller
         - shipzen-worker=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/worker
-        - shipzen-builder=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/builder
         - shipzen-ui=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/ui
   destination:
     server: https://kubernetes.default.svc
@@ -113,15 +115,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-    syncOptions:
-      - RespectIgnoreDifferences=true
-  ignoreDifferences:
-    - group: apps
-      kind: Deployment
-      name: shipzen-builder
-      namespace: shipzen-build
-      jsonPointers:
-        - /spec/replicas
 EOF
 EOT
   }

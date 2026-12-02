@@ -1,0 +1,74 @@
+# Where the worker may connect to (enforced by GKE Dataplane V2).
+#
+# The worker clones user-supplied repository URLs inside its own pod, with the
+# platform's Workload Identity. Without this policy a URL like
+# https://10.x.x.x/... or http://redis-master... reached anything in the VPC.
+# Now: platform dependencies by address, and the public internet only on git /
+# web ports, never private ranges or the metadata server's other paths.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: worker-egress
+  namespace: shipzen-system
+spec:
+  podSelector:
+    matchLabels:
+      app: shipzen-worker
+  policyTypes:
+    - Egress
+  egress:
+    - ports:   # DNS
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:      # Cloud SQL (private IP in the VPC's private services range)
+        - ipBlock:
+            cidr: 10.0.0.0/8
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:      # Redis
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - port: 6379
+          protocol: TCP
+    - to:      # GKE metadata server: Workload Identity tokens
+        - ipBlock:
+            cidr: 169.254.169.254/32
+      ports:
+        - port: 80
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 169.254.169.252/32
+      ports:
+        - port: 988
+          protocol: TCP
+    - to:      # Kubernetes API: control plane (private endpoint) and its Service IP
+        - ipBlock:
+            cidr: 172.16.0.32/28
+        - ipBlock:
+            cidr: 34.118.224.0/20
+      ports:
+        - port: 443
+          protocol: TCP
+    - to:      # Public internet only: git (https/ssh), Google APIs, Artifact Registry
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 34.118.224.0/20
+              - 169.254.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP
+        - port: 80
+          protocol: TCP
+        - port: 22
+          protocol: TCP

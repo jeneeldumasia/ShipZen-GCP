@@ -48,6 +48,9 @@ Rules live in `infra/system/shipzen-alerts.yaml`:
 | AppOffline | an app that should run has no ready pods for 10 min |
 | AppKeepsCrashing | an app restarted more than 3 times in 15 min |
 | AppErrorsHigh | over 5% of an app's requests fail with 5xx for 10 min |
+| SignInRejectionsHigh | more than 10 refused sign-ins (uninvited, bad token, suspended) in 10 min |
+| ApiAccessDeniedBurst | more than 50 API requests refused with 401/403 in 10 min |
+| AdminChangeMade | any admin change: role, invitation, suspension, deploy freeze or platform restart |
 
 Firing alerts appear in **Problems right now** on the Overview, translated into
 plain words, and go to **Telegram**:

@@ -15,6 +15,7 @@ import re
 from typing import Optional
 
 import httpx
+from urllib.parse import quote
 from fastapi import HTTPException
 
 logger = logging.getLogger('api')
@@ -154,7 +155,9 @@ def download_snapshot(user, repo_url: str, branch: str, dest: str) -> None:
     owner, repo = _require_github(repo_url)
     buf = io.BytesIO()
     try:
-        with httpx.stream("GET", f"https://api.github.com/repos/{owner}/{repo}/tarball/{branch}",
+        # Escape the ref for the URL path ('/' stays: GitHub accepts feature/x as-is).
+        ref = quote(branch, safe="/")
+        with httpx.stream("GET", f"https://api.github.com/repos/{owner}/{repo}/tarball/{ref}",
                           headers=_github_headers(user), timeout=60, follow_redirects=True) as resp:
             if resp.status_code in (403, 404):
                 raise _not_found(owner, repo)

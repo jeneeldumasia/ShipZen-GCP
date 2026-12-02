@@ -22,9 +22,11 @@ const DROP_REQUEST_HEADERS = new Set([
 
 function sameOrigin(req: NextRequest): boolean {
   // Cookie-authenticated writes must come from our own pages (CSRF). Browsers
-  // always send Origin on cross-site POST/PUT/DELETE.
+  // send Origin on every fetch() POST/PUT/DELETE, so a write without one is
+  // refused unless the browser itself vouches for it (Sec-Fetch-Site). A
+  // missing Origin used to be let through.
   const origin = req.headers.get("origin")
-  if (!origin) return true
+  if (!origin) return req.headers.get("sec-fetch-site") === "same-origin"
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host")
   try {
     return new URL(origin).host === host

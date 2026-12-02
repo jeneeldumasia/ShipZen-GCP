@@ -43,10 +43,19 @@ ensure_bucket() {
 }
 
 # Every new Cloud SQL instance has its own service account, and that account
-# (not the caller) reads and writes the dump files.
+# (not the caller) reads and writes the dump files. Each teardown/redeploy makes
+# a new instance, so first drop the bindings of earlier instances' accounts
+# (they used to pile up on the bucket forever), then grant the current one.
 grant_instance_access() {
-  local sa
+  local sa old
   sa=$(gcloud sql instances describe "$INSTANCE" --project "$P" --format='value(serviceAccountEmailAddress)')
+  for old in $(gcloud storage buckets get-iam-policy "$BUCKET" --project "$P" --format=json \
+      | jq -r '.bindings[]? | select(.role == "roles/storage.objectAdmin") | .members[]' \
+      | grep -E '^serviceAccount:.*@gcp-sa-cloud-sql\.iam\.gserviceaccount\.com$' || true); do
+    [ "$old" = "serviceAccount:$sa" ] && continue
+    gcloud storage buckets remove-iam-policy-binding "$BUCKET" --project "$P" \
+      --member="$old" --role=roles/storage.objectAdmin >/dev/null || true
+  done
   gcloud storage buckets add-iam-policy-binding "$BUCKET" --project "$P" \
     --member="serviceAccount:$sa" --role=roles/storage.objectAdmin >/dev/null
 }

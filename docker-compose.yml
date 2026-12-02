@@ -43,9 +43,12 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       STREAM_NAME: deploy_stream
-      # In production this is set from `terraform output ecr_repository_url`
-      # For local testing a placeholder is fine — builder isn't running locally
-      ECR_REPOSITORY_URL: "local/shipzen-builds"
+      # Image URIs the API generates for deploys (in the cluster this comes from
+      # the shipzen-gar-config Secret). Nothing builds locally, so any value works.
+      GAR_REGISTRY_URL: "localhost:5001/shipzen-builds"
+      # `Authorization: Bearer stub-token` instead of a GitHub sign-in
+      # (scripts/test-api.sh). Only honoured with ENVIRONMENT=development.
+      ENABLE_LOCAL_STUB_AUTH: "true"
     depends_on:
       postgres:
         condition: service_healthy

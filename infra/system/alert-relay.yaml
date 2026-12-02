@@ -51,6 +51,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: relay
+          # Pinned to its digest by the "Pin build images" workflow (run it after
+          # changing the tag).
           image: python:3.12.7-alpine
           command: ["python", "/app/relay.py"]
           ports:
@@ -113,3 +115,25 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+---
+# /alert has no authentication of its own, so only Alertmanager may reach it.
+# Anything else in the cluster used to be able to post fake alerts to Telegram.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alert-relay-ingress
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels:
+      app: alert-relay
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alertmanager
+      ports:
+        - port: 8080
+          protocol: TCP

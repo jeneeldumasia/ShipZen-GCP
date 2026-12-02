@@ -10,13 +10,14 @@ logger = logging.getLogger(__name__)
 
 
 class DeploymentState:
+    # The worker only moves Queued -> Building -> Deploying (or Failed); the
+    # controller moves Deploying -> Running. ("Verifying", "Retry" and "DLQ" were
+    # listed here but nothing ever set them.)
     QUEUED = "Queued"
     BUILDING = "Building"
     DEPLOYING = "Deploying"
-    VERIFYING = "Verifying"
     RUNNING = "Running"
-    RETRY = "Retry"
-    DLQ = "DLQ"
+    FAILED = "Failed"
 
 
 from database import get_db_connection

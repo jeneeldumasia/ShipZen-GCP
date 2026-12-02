@@ -113,6 +113,9 @@ resource "helm_release" "postgresql" {
 }
 
 # Full DATABASE_URL connection string — all services mount this as an env var.
+# The password is URL-encoded: the generated one may contain # ? % / and more,
+# which broke the URL when only "@" was escaped. Only shipzen-system gets this
+# Secret; build pods never needed it (the copy in shipzen-build is gone).
 resource "kubernetes_secret" "db_credentials" {
   metadata {
     name      = "shipzen-db-credentials"
@@ -120,24 +123,10 @@ resource "kubernetes_secret" "db_credentials" {
   }
 
   data = {
-    url = "postgresql://${local.pg_username}:${replace(local.pg_password, "@", "%40")}@${local.pg_host}:${local.pg_port}/${local.pg_database}"
+    url = "postgresql://${local.pg_username}:${urlencode(local.pg_password)}@${local.pg_host}:${local.pg_port}/${local.pg_database}"
   }
 
   depends_on = [
     time_sleep.wait_for_cluster_auth
   ]
-}
-
-# Duplicate DB credentials into the shipzen-build namespace for the builder pods
-resource "kubernetes_secret" "db_credentials_build" {
-  metadata {
-    name      = "shipzen-db-credentials"
-    namespace = "shipzen-build"
-  }
-
-  data = {
-    url = "postgresql://${local.pg_username}:${replace(local.pg_password, "@", "%40")}@${local.pg_host}:${local.pg_port}/${local.pg_database}"
-  }
-
-  depends_on = [kubernetes_namespace.shipzen_build, time_sleep.wait_for_cluster_auth]
 }

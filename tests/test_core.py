@@ -9,7 +9,6 @@ from _docker import is_docker_running
 pytestmark = pytest.mark.skipif(not is_docker_running(), reason="Docker daemon is not running")
 
 # Set test environment variables BEFORE importing application code
-os.environ["S3_LOG_BUCKET"] = "test-bucket"
 os.environ["STREAM_NAME"] = "test_stream"
 os.environ["CONSUMER_GROUP"] = "test_group"
 
@@ -18,8 +17,8 @@ os.environ["CONSUMER_GROUP"] = "test_group"
 @pytest.fixture(autouse=True)
 def setup_db(postgres_container):
     # Truncate tables before each test to ensure a clean state.
-    # NOTE: env_vars is not part of the current schema (secrets are stored in
-    # AWS Secrets Manager / LocalStack). Only truncate tables that exist.
+    # Env vars live in GCP Secret Manager, not in a table: truncate the tables
+    # that exist.
     conn = psycopg2.connect(os.environ["DATABASE_URL"])
     conn.autocommit = True
     with conn.cursor() as cur:
@@ -78,7 +77,7 @@ def test_rollback_skips_build(redis_container, postgres_container):
         "deployment_id": "dep2",
         "repo_url": "http://repo",
         "is_rollback": "true",
-        "image_name": "123.dkr.ecr.us-east-1.amazonaws.com/app:abc123"
+        "image_name": "us-central1-docker.pkg.dev/p/shipzen-builds/app:abc123"
     }
     
     mock_queue = MagicMock()

@@ -1,12 +1,20 @@
 # Manual script to disable deletion protection on GKE cluster
+param(
+    [string]$ProjectId = $env:GCP_PROJECT_ID,
+    [string]$Zone = "us-central1-c"   # the GKE cluster is zonal
+)
+if (-not $ProjectId) {
+    Write-Host "Set the GCP project: -ProjectId <id> or `$env:GCP_PROJECT_ID." -ForegroundColor Red
+    exit 1
+}
 
 Write-Host "Disabling deletion protection on shipzen-cluster..." -ForegroundColor Cyan
 
 # Update the cluster directly via gcloud
 gcloud container clusters update shipzen-cluster `
-  --region us-central1 `
+  --zone $Zone `
   --no-deletion-protection `
-  --project project-ce3f7c39-eceb-4221-a76
+  --project $ProjectId
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host "`n✅ Deletion protection disabled successfully!" -ForegroundColor Green

@@ -152,6 +152,14 @@ rather than `gcloud secrets versions add` by hand.
 `scripts/cleanup-orphaned-disks.sh <project>` lists them; add `--delete` to remove
 them (it refuses while the cluster exists). **Cluster Report** shows the same list.
 
+## After the December 2026 hardening (one-time)
+
+- **Cloudflare SSL/TLS mode:** set the zone to **Full (strict)**. The origin certificate now covers `*.jeneeldumasia.codes`, so every ShipZen host validates. (A deploy re-issues the certificate the first time.)
+- **Pin images:** run **Pin build images** once; it now also pins the alert relay's image, and opens a PR.
+- **Existing tenant namespaces** get the API's `shipzen-api` RoleBinding when the controller refreshes their `tenant.yaml` (about every 20 minutes after it starts). Until then, Restart and "Apply env now" on an old project return an error; a fresh cluster has it immediately.
+- **Platform images** are pushed once per commit (immutable tags). Re-running **Build and Push** for a commit that was already built reuses its images instead of rebuilding.
+- **New platform secret synced by ESO?** Add its Secret Manager name to `eso_platform_secrets` in `terraform/operators.tf`, or ESO can't read it.
+
 ## Troubleshooting
 
 Start with **Cluster Report**, then the Grafana **Overview** page.

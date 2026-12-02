@@ -2,6 +2,10 @@
 # Dataplane V2). Tenant apps and build Jobs are deliberately absent: untrusted
 # code must not reach the API, Redis or anything else in shipzen-system except
 # through the public gateway like any visitor.
+#
+# From the observability namespace only Prometheus (scraping) is allowed in
+# general. Grafana may reach Loki and nothing else (second policy below), so a
+# Grafana admin can no longer open connections to Redis or the API directly.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -20,7 +24,33 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: envoy-gateway-system
-    - from:   # Prometheus scraping, Grafana reading Loki, Alertmanager
+    - from:   # Prometheus scraping metrics endpoints
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-to-loki
+  namespace: shipzen-system
+spec:
+  podSelector:
+    matchLabels:
+      app: loki
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+      ports:
+        - port: 3100
+          protocol: TCP

@@ -123,3 +123,31 @@ spec:
             severity: warning
           annotations:
             summary: "Over 5% of requests to {{ $labels.namespace }} are failing with 5xx"
+
+    # Security signals (shipzen_security_events_total, api/security_events.py).
+    # These go to Telegram like everything else at warning or above.
+    - name: shipzen-security
+      rules:
+        - alert: SignInRejectionsHigh
+          expr: |
+            sum(increase(shipzen_security_events_total{event=~"signin_rejected|token_invalid|suspended_signin"}[10m])) > 10
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value | printf \"%.0f\" }} refused sign-ins in 10 minutes (uninvited users, bad tokens or suspended accounts)"
+
+        - alert: ApiAccessDeniedBurst
+          expr: |
+            sum(increase(shipzen_api_requests_total{status=~"401|403"}[10m])) > 50
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value | printf \"%.0f\" }} API requests were refused (401/403) in 10 minutes"
+
+        - alert: AdminChangeMade
+          expr: |
+            sum by (event) (increase(shipzen_security_events_total{event=~"role_changed|invitation_created|invitation_revoked|user_suspended|user_unsuspended|deploy_freeze_changed|system_restart"}[5m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Admin change: {{ $labels.event }} (see the audit log)"

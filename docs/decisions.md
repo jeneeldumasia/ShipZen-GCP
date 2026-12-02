@@ -28,12 +28,17 @@ Dockerfile, otherwise Nixpacks generates one and Kaniko builds it.
 **Why.** User code never shares an environment with other builds or the
 platform. Buildpacks with long-lived KEDA-scaled builder pods were tried first
 (June) and replaced.
-**Cost.** Cold-start per build. Kaniko runs as root inside its container, and
-Nixpacks is downloaded at build time (see [security.md](security.md#known-gaps)).
+**Cost.** Cold-start per build. Kaniko runs as root inside its container (gVisor,
+capabilities trimmed to Docker's build set minus NET_RAW and MKNOD, namespace at
+Pod Security "baseline"), and Nixpacks is downloaded at build time (see
+[security.md](security.md#known-gaps)).
 
 ## 4. Builders get their own identity
-**Decision.** `shipzen-builder-sa` can only push to `shipzen-builds`. The
-platform services use `shipzen-platform-sa`. (October 2026, #15)
+**Decision.** Build pods have no Google identity of their own. The worker mints a
+one-hour token for `shipzen-builder-sa`, which can only push to
+`shipzen-staging`; the worker then copies the image by digest into
+`shipzen-builds`, and releases run that digest. The platform services use
+`shipzen-platform-sa`. (October 2026, #15; staging + digest promotion November 2026)
 **Why.** Builds run untrusted Dockerfiles; previously they ran with the platform's
 permissions, including Secret Manager admin.
 **Cost.** Two identities to maintain. The **Security Check** workflow guards the
@@ -43,8 +48,9 @@ boundary.
 **Decision.** Each project gets its own namespace with quota, limits, restricted
 Pod Security and its own RBAC. Never shared namespaces.
 **Why.** Quota and blast-radius isolation between tenants.
-**Cost.** Network isolation depends on NetworkPolicy enforcement, which is not on
-yet ([security.md](security.md#known-gaps)).
+**Cost.** Isolation also depends on NetworkPolicy enforcement (decision 13). The
+API acts inside a tenant namespace only through the `shipzen-api` RoleBinding
+that the namespace's own manifests carry.
 
 ## 6. The controller writes Git; ArgoCD applies it
 **Decision.** The controller renders manifests from Postgres and commits them to
@@ -82,12 +88,13 @@ account keys and no personal access tokens.
 **Why.** Nothing to leak that stays valid.
 
 ## 10. The cluster is disposable
-**Decision.** Everything is Terraform; Auto-Destroy tears the cluster down after
-24 h of uptime; teardown cleans up network leftovers, DNS records and orphaned
-disks; redeploy rebuilds it in about 20 minutes.
+**Decision.** Everything is Terraform; Auto-Destroy tears the cluster down once it
+has been up 9 h and idle for 60 minutes, and always at 12 h; teardown exports the
+database to GCS and cleans up network leftovers, DNS records and orphaned disks;
+redeploy rebuilds it (restoring the database) in about 20 minutes.
 **Why.** It runs on credits. A cluster nobody is using should cost nothing.
-**Cost.** Prometheus history and Redis contents don't survive a rebuild. The
-first deploy of the day takes 20 minutes.
+**Cost.** Prometheus history and Redis contents don't survive a rebuild (the
+database does, through the export). The first deploy of the day takes 20 minutes.
 
 ## 11. Observability: Prometheus, Loki, Grafana as code
 **Decision.** kube-prometheus-stack for metrics and alerts, Loki for logs, and
@@ -99,8 +106,8 @@ code are reviewable and tested against the metrics that actually exist.
 **Cost.** Dashboard edits made in the Grafana UI don't stick.
 
 ## 12. Single zone, small nodes
-**Decision.** Regional control plane, nodes only in `us-central1-c`, one
-`e2-standard-4` node scaling to three.
+**Decision.** A zonal cluster in `us-central1-c`: one `e2-standard-4` platform
+node scaling to three, plus build and tenant pools that scale to zero.
 **Why.** Cost: three zones roughly tripled the node bill.
 **Cost.** A zone outage takes the platform down. Fine for a personal platform,
 not for paying customers.
@@ -108,12 +115,14 @@ not for paying customers.
 ## 13. Network isolation with Dataplane V2
 **Decision.** GKE Dataplane V2 enforces NetworkPolicies. Tenants and build Jobs
 are confined to DNS, their own pods and the public internet; `shipzen-system`
-accepts only itself, the gateway and monitoring. (October 2026)
+accepts only itself, the gateway and Prometheus (Grafana may reach Loki only).
+The worker, which clones user-supplied URLs, may reach only its dependencies
+and the public internet on git/web ports. (October 2026; worker and
+observability tightened December 2026)
 **Why.** The policies existed but nothing enforced them. The Security Check probe
 showed a tenant pod could reach the API, Redis, Grafana, Cloud SQL and the
 metadata server.
-**Cost.** Dataplane V2 is chosen at cluster creation, so it arrives with the next
-rebuild. Any new platform-to-tenant or tenant-to-platform path needs a policy
+**Cost.** Any new platform-to-tenant or tenant-to-platform path needs a policy
 change first.
 
 ## 14. Alerts go to Telegram through a webhook relay

@@ -3,14 +3,16 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import { Loader2, AlertTriangle } from "lucide-react";
 
 export function ProjectProvisioningStatus({ projectId, initialStatus }: { projectId: string; initialStatus: string }) {
   const router = useRouter();
   const [status, setStatus] = useState(initialStatus);
 
   useEffect(() => {
-    if (status === "Ready" || status === "Terminating" || status === "Failed") return;
+    // Keep polling while Failed too: the controller retries failed projects on
+    // its next sweep and moves them back to Provisioning or Ready.
+    if (status === "Ready" || status === "Terminating") return;
 
     const interval = setInterval(async () => {
       try {
@@ -29,6 +31,25 @@ export function ProjectProvisioningStatus({ projectId, initialStatus }: { projec
 
   if (status === "Ready" || status === "Terminating") {
     return null;
+  }
+
+  if (status === "Failed") {
+    return (
+      <div className="card p-6 mb-8 border-red-500/30 bg-red-500/5">
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center flex-shrink-0 border border-red-500/30">
+            <AlertTriangle size={20} className="text-red-500" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-text-primary">Setting up this project hit a problem</h3>
+            <p className="text-xs text-text-secondary mt-1">
+              ShipZen retries automatically within a minute or two. Deploys are paused until it recovers;
+              if it stays like this, a platform admin can check the controller logs.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

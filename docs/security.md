@@ -22,12 +22,15 @@ under [Known gaps](#known-gaps), not under controls.
 - The API checks the user's GitHub token with GitHub on every request (cached briefly) and reports GitHub outages and rate limits as such, rather than "invalid token".
 - Platform admins come only from `ADMIN_GITHUB_USERS` / `ADMIN_EMAILS`, an admin invitation, or promotion by another admin. The old "first user becomes admin" rule is gone.
 - Per project: owners and editors can change things; viewers can only read. Write endpoints use `verify_project_write_access`.
-- Every change is written to the append-only `audit_logs` table.
+- Every change is written to the append-only `audit_logs` table, including admin restarts of the platform.
+- An admin can't remove their own admin role, and the last admin can't be demoted.
+- **Security alerts** (`infra/system/shipzen-alerts.yaml`, group `shipzen-security`) go to Telegram: a burst of refused sign-ins or bad tokens, a burst of 401/403 API responses, and every admin change (role, invitation, suspension, deploy freeze, restart). They count `shipzen_security_events_total` (`api/security_events.py`).
 
 **Builds (untrusted code)**
 - Each build is a single-use Job in its own namespace, `shipzen-build`, deleted afterwards.
 - Build pods have **no Google identity** and can't reach the metadata server. The worker mints a 1-hour token for `shipzen-builder-sa`, which can push only to the `shipzen-staging` registry, and gives Kaniko just that. Kaniko reports the digest it pushed; the worker copies exactly that digest into `shipzen-builds` (which only the platform can write), and apps run **by digest**, so no build can swap another project's image. The shared remote layer cache is off, because any build could poison it. Each project's repository is checked against the user's own GitHub access and bound to the project, so nobody can build a private repository they can't read. **Security Check** verifies build pods have no identity.
-- Kaniko builds without a Docker daemon and without privileged mode (`allowPrivilegeEscalation: false`, `RuntimeDefault` seccomp).
+- Kaniko builds without a Docker daemon and without privileged mode (`allowPrivilegeEscalation: false`, `RuntimeDefault` seccomp), with all capabilities dropped except Docker's usual build set minus `NET_RAW` and `MKNOD`. `shipzen-build` enforces Pod Security `baseline`, with no Kyverno exceptions.
+- Build output is redacted (tokens, URL credentials, auth headers) before it is streamed live or stored in GCS.
 - The clone, setup and Nixpacks containers run as an unprivileged user (UID 1000, all capabilities dropped). Nothing is installed during a build: a static site's start command is passed to Nixpacks (`--start-cmd`) instead of patching `package.json` after `apk add python3`.
 - Build-pod images are set in one place (`worker/builder.py`) and can be pinned by digest: the **Pin build images** workflow resolves each tag's current digest and opens a PR; `GIT_CLONE_IMAGE`, `NIXPACKS_RUNNER_IMAGE` and `KANIKO_IMAGE` on the worker override them.
 - Registry credentials go to `crane` over stdin, and CI log output is passed through a redaction filter, so tokens don't reach logs or annotations.
@@ -35,15 +38,21 @@ under [Known gaps](#known-gaps), not under controls.
 **Platform**
 - No long-lived keys: GitHub Actions uses Workload Identity Federation, pods use GKE Workload Identity, ArgoCD and the controller use a GitHub App.
 - The platform services share `shipzen-platform-sa`, separate from the builder's identity (see [architecture.md](architecture.md#identities-and-permissions)).
-- Kyverno policies are enforced cluster-wide. Exceptions are narrow and named: node-exporter and promtail need host access.
+- Kyverno policies are enforced cluster-wide, observability and velero included. Exceptions are narrow and named: node-exporter and promtail need host access, and each exception matches only objects named after that DaemonSet.
+- RBAC is least privilege: the API can restart releases and refresh ExternalSecrets only in tenant namespaces (a RoleBinding in each), and restart only itself and the worker in `shipzen-system`; the controller can read state and delete a release's Service/HTTPRoute, nothing more.
+- The ESO platform store's identity can read only the listed platform secrets (`eso_platform_secrets` in `terraform/operators.tf`), not every secret in the project. The Cloudflare token lives in its own Secret, not in helm values.
+- Platform images are pushed once under an immutable `sha-<commit>` tag (no `:latest`) and scanned by Trivy before the push (CRITICAL with a fix blocks it). The origin certificate covers every ShipZen host, so Cloudflare can use "Full (strict)".
+- Grafana can't be framed by other sites, and only loads dashboards from the observability namespace.
 - The gateway's load balancer accepts traffic only from Cloudflare's IP ranges (`infra/system/gateway.yaml`), so the raw IP doesn't answer.
 - `/metrics` refuses any request that came through Cloudflare. The API rate-limits per user, or per real client IP from `CF-Connecting-IP`.
 - Tenant namespaces run Pod Security `restricted`, with quotas and no service-account token.
 - **Network isolation** (GKE Dataplane V2, which enforces NetworkPolicies):
   - tenants and build Jobs can reach DNS, their own pods and the public internet only, never other tenants, `shipzen-system`, monitoring, nodes, Cloud SQL or the metadata server;
   - build Jobs reach the internet on HTTP, HTTPS and SSH only; tenants on any port, or only the TCP ports in the controller's `TENANT_EGRESS_PORTS` (for example `80,443,5432,3306,6379,27017,465,587`) when it is set;
-  - `shipzen-system` accepts connections only from itself, the gateway and monitoring;
-  - the API may only open DNS, Postgres, Redis, the metadata server and HTTPS.
+  - `shipzen-system` accepts connections only from itself, the gateway and Prometheus; Grafana may reach Loki and nothing else;
+  - the API may only open DNS, Postgres, Redis, the metadata server and HTTPS;
+  - the worker may only open DNS, Postgres, Redis, the metadata server, the Kubernetes API and the public internet on ports 22/80/443 (it clones user-supplied URLs, so private ranges stay closed);
+  - the alert relay accepts connections only from Alertmanager.
 - Container images are scanned by Trivy on demand (**Container Security Scan**, run manually; fails on HIGH/CRITICAL).
 
 ## How to check
@@ -89,9 +98,9 @@ under [Known gaps](#known-gaps), not under controls.
 ## Known gaps
 
 1. **Network isolation needs a cluster built after this change.** Dataplane V2 can only be chosen when a cluster is created, so a cluster created earlier has the policies but doesn't enforce them. **Security Check** fails until the next rebuild.
-2. **Kaniko runs as root inside its container** (`runAsUser: 0`; it has to, to unpack images and run `RUN` steps). It is the only build container that does, inside a gVisor sandbox on a build-only node. Its Linux capabilities are not trimmed yet: that needs a test build per change.
+2. **Kaniko runs as root inside its container** (`runAsUser: 0`; it has to, to unpack images and run `RUN` steps). It is the only build container that does, inside a gVisor sandbox on a build-only node, with capabilities trimmed (December 2026). If a Dockerfile's `RUN` step needs a capability outside that set, the build fails; add it to `KANIKO_CAPABILITIES` in `worker/builder.py` only after checking why.
 3. **Alerts have a single channel.** Everything goes to one Telegram chat (official Bot API). If Telegram is down, Alertmanager retries, but there is no second channel. The bot token can post to that chat, so keep it secret.
-4. **Build images are tag-pinned until the Pin build images workflow is run** (and re-run after each tag bump). Nixpacks itself is a pinned release checked by SHA-256.
+4. **Build images and the alert relay's image are tag-pinned until the Pin build images workflow is run** (and re-run after each tag bump). Nixpacks and crane are pinned releases checked by SHA-256.
 5. **Grafana and ArgoCD fall back to admin passwords.** GitHub sign-in is built in (`terraform/sso.tf`) but off until their OAuth apps are configured (runbook); the passwords stay as break-glass. Cloudflare Access can add an email login in front of both.
 6. **The GKE control plane endpoint is public** (IAM-authenticated; nodes are private). Closing it needs the DNS-based endpoint, which needs google provider 6.x.
 7. ~~Hostname slugs can overlap.~~ Closed: tenant routes must have exactly 8 characters before the project slug (a release ID), and vanity names can't take that shape, so no project's pattern matches another project's hostnames.

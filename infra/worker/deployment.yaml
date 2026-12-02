@@ -55,8 +55,6 @@ spec:
               value: "deploy_stream"
             - name: CONSUMER_GROUP
               value: "worker_group"
-            - name: BUILDER_QUEUE_NAME
-              value: "builder_queue"
             - name: GCS_LOG_BUCKET
               valueFrom:
                 secretKeyRef:
@@ -80,10 +78,13 @@ spec:
                   name: shipzen-notify
                   key: resend_api_key
                   optional: true
+            # Redis consumer name. Must be unique per replica: the pod name, not the
+            # node name (two replicas on one node shared a consumer and stole
+            # each other's pending messages).
             - name: HOSTNAME
               valueFrom:
                 fieldRef:
-                  fieldPath: spec.nodeName
+                  fieldPath: metadata.name
           resources:
             requests:
               cpu: "100m"

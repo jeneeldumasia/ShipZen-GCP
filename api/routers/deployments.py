@@ -23,7 +23,7 @@ from github_access import check_repo_access, enforce_project_binding
 from helpers import _get_deployment_or_404, _serialize, check_deploy_limits, image_uri_for, queue_deployment
 from platform_clients import _aioredis_client, _gcs_client, _redis_client, apps_v1, get_redis
 from ratelimit import limiter
-from validation import _REPO_URL_RE
+from validation import _REPO_URL_RE, check_branch
 from shipzen_common.repo_config import RepoConfigError, parse_repo_config
 
 logger = logging.getLogger('api')
@@ -36,6 +36,11 @@ class CreateDeploymentRequest(BaseModel):
     branch: Optional[str] = "main"
     # Folder to build (picked from Analyze); a repo's shipzen.yaml takes precedence.
     build_context: Optional[str] = None
+
+    @field_validator("branch")
+    @classmethod
+    def validate_branch(cls, v: Optional[str]) -> Optional[str]:
+        return check_branch(v)
 
     @field_validator("build_context")
     @classmethod
@@ -314,6 +319,19 @@ def rollback_deployment(request: Request, project_id: str, project: dict = Depen
                     logger.warning(f"Failed to publish project_reconcile event: {pub_err}")
                 return {"message": "Rolled back instantly", "deployment_id": last_good["deployment_id"],
                         "status": "Running", "instant": True}
+
+            # A rollback that needs a new release follows the same rules as a deploy:
+            # project ready, nothing in flight, within the deploy limits. (Skipping
+            # these used to hit the one-in-flight unique index and return a 500.)
+            if project["status"] not in ("Ready", "Provisioning"):
+                raise HTTPException(status_code=409,
+                                    detail=f"Project is in status '{project['status']}' and cannot accept deployments")
+            cur.execute("SELECT 1 FROM deployments WHERE project_id = %s AND kind = 'production' "
+                        "AND state IN ('Queued', 'Building', 'Deploying', 'Verifying') LIMIT 1;", (project_id,))
+            if cur.fetchone():
+                raise HTTPException(status_code=409, detail="A deployment is already in progress for this project. "
+                                    "Wait for it to finish before rolling back.")
+            check_deploy_limits(project_id, current_user.user_id)
 
             deployment_id = str(uuid.uuid4())
             cur.execute("""

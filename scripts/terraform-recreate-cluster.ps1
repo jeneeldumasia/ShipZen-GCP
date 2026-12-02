@@ -3,7 +3,7 @@
 
 param(
     [Parameter(Mandatory=$false)]
-    [string]$ProjectId = "project-ce3f7c39-eceb-4221-a76",
+    [string]$ProjectId = $env:GCP_PROJECT_ID,
     
     [Parameter(Mandatory=$false)]
     [string]$Region = "us-central1",
@@ -12,6 +12,11 @@ param(
     [Parameter(Mandatory=$false)]
     [string]$MachineType = "e2-standard-4"
 )
+
+if (-not $ProjectId) {
+    Write-Host "Set the GCP project: -ProjectId <id> or `$env:GCP_PROJECT_ID." -ForegroundColor Red
+    exit 1
+}
 
 # Setup gcloud in PATH
 $gcloudPath = "$env:LOCALAPPDATA\Google\Cloud SDK\google-cloud-sdk\bin"

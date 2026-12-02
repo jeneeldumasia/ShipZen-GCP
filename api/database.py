@@ -215,7 +215,9 @@ def _check_project_access(project_id: str, current_user: User, required_roles: t
                 if not project:
                     raise HTTPException(
                         status_code=404, detail="Project not found")
-                return dict(project)
+                # my_role: what the caller may do, so the UI can hide actions
+                # the API would refuse (admins can do everything an owner can).
+                return {**dict(project), "my_role": "admin"}
             else:
                 cur.execute("""
                     SELECT p.*, pm.role AS member_role FROM projects p
@@ -228,6 +230,7 @@ def _check_project_access(project_id: str, current_user: User, required_roles: t
                         status_code=403, detail="You do not have access to this project")
                 project = dict(project)
                 member_role = project.pop("member_role")
+                project["my_role"] = member_role
                 if required_roles and member_role not in required_roles:
                     raise HTTPException(
                         status_code=403,

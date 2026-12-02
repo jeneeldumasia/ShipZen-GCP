@@ -23,7 +23,6 @@ os.environ.setdefault(
 )
 os.environ.setdefault("REDIS_HOST", "localhost")
 os.environ.setdefault("REDIS_PORT", "6379")
-os.environ.setdefault("S3_LOG_BUCKET",   "test-bucket")
 os.environ.setdefault("STREAM_NAME",     "test_stream")
 os.environ.setdefault("CONSUMER_GROUP",  "test_group")
 

@@ -47,15 +47,21 @@ resource "google_service_account" "devbox_sa" {
   display_name = "ShipZen DevBox Service Account"
 }
 
-resource "google_project_iam_member" "devbox_cluster_admin" {
+# Least privilege for the VM's own identity. It used to hold container.admin
+# (cluster-admin through IAM) and artifactregistry.admin (could overwrite the
+# platform images), so anyone with a shell on the devbox owned the cluster.
+# container.developer works with workloads but not with cluster IAM/RBAC; the
+# registry is read-only. For admin work, run gcloud as yourself (gcloud auth
+# login) instead of as the VM.
+resource "google_project_iam_member" "devbox_cluster_developer" {
   project = var.gcp_project
-  role    = "roles/container.admin"
+  role    = "roles/container.developer"
   member  = "serviceAccount:${google_service_account.devbox_sa.email}"
 }
 
-resource "google_project_iam_member" "devbox_ar_admin" {
+resource "google_project_iam_member" "devbox_ar_reader" {
   project = var.gcp_project
-  role    = "roles/artifactregistry.admin"
+  role    = "roles/artifactregistry.reader"
   member  = "serviceAccount:${google_service_account.devbox_sa.email}"
 }
 

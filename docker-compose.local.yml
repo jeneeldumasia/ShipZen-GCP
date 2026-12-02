@@ -5,15 +5,13 @@
 # Provides a complete, offline-capable development environment by replacing
 # cloud dependencies with local equivalents:
 #
-#   GCP Secret Manager → LocalStack secretsmanager  (http://localhost:4566)
 #   GCP Artifact Registry → registry:2              (http://localhost:5001)
 #   GitHub OAuth       → stub-token bypass (built into auth.py)
 #   Kubernetes (ctrl)  → not started; see LOCAL_DEV.md §Advanced
 #
-# Note: LocalStack's secretsmanager service is used as a local stand-in for
-# GCP Secret Manager. The API's /env and /secrets endpoints will use the
-# GCP Secret Manager client in production; locally, those calls are not
-# exercised unless you set ENVIRONMENT=development and configure a local mock.
+# GCP Secret Manager has no local stand-in: the /env and /secrets endpoints
+# need a real project (GCP_PROJECT + credentials) and fail without one. Every
+# other endpoint works locally.
 #
 # Usage:
 #   docker compose -f docker-compose.local.yml --env-file .env.local up --build
@@ -24,18 +22,6 @@
 # ============================================================================
 
 name: shipzen-local
-
-# ---------------------------------------------------------------------------
-# Shared environment block — consumed by both `api` and (when added) worker.
-# AWS credentials are set here only to satisfy LocalStack's secretsmanager
-# emulator; the production API uses GCP Workload Identity and has no AWS SDK.
-# ---------------------------------------------------------------------------
-x-aws-local: &aws-local
-  AWS_ACCESS_KEY_ID: test
-  AWS_SECRET_ACCESS_KEY: test
-  AWS_DEFAULT_REGION: us-east-1
-  # boto3 ≥ 1.28 reads this to override every service endpoint in one shot.
-  AWS_ENDPOINT_URL: http://localstack:4566
 
 x-db-env: &db-env
   DATABASE_URL: postgresql://shipzen:shipzen-local@postgres:5432/shipzen
@@ -79,30 +65,6 @@ services:
       timeout: 3s
       retries: 12
 
-  # LocalStack — secretsmanager emulator used as a local stand-in for
-  # GCP Secret Manager during development (free community edition).
-  localstack:
-    image: localstack/localstack:3.4
-    restart: unless-stopped
-    environment:
-      SERVICES: s3,secretsmanager
-      DEBUG: "0"
-      # Persist state across restarts so seeded buckets / secrets survive
-      PERSISTENCE: "1"
-      LOCALSTACK_HOST: localstack:4566
-    ports:
-      - "4566:4566"   # Unified gateway
-      - "4510-4559:4510-4559"  # Legacy per-service ports (unused but kept for tooling)
-    volumes:
-      - localstack_data:/var/lib/localstack
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./local/init-localstack.sh:/etc/localstack/init/ready.d/init-localstack.sh:ro
-    healthcheck:
-      test: ["CMD", "bash", "-c", "curl -sf http://localhost:4566/_localstack/health | grep -q '\"s3\": \"available\"'"]
-      interval: 8s
-      timeout: 5s
-      retries: 20
-
   # Local OCI container registry — replaces GCP Artifact Registry for development builds.
   # The worker/builder uses this as the push target when ENVIRONMENT=development.
   registry:
@@ -125,7 +87,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      <<: [*aws-local, *db-env]
+      <<: *db-env
       # Runtime identity
       ENVIRONMENT: development
       # Local stub auth — lets curl/Postman use `Authorization: Bearer stub-token`
@@ -134,8 +96,6 @@ services:
       # Point the API at a local registry for any image URI construction.
       GAR_REGISTRY_URL: "localhost:5001/shipzen-builds"
       GAR_REGISTRY: "localhost:5001"
-      # S3 bucket created by init-localstack.sh at stack startup.
-      S3_LOG_BUCKET: shipzen-logs
       # Optional: comma-separated emails that receive the 'admin' role on first login.
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       # UI origin for CORS (Next.js dev server)
@@ -146,8 +106,6 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      localstack:
         condition: service_healthy
     # Hot-reload: mount source so uvicorn --reload picks up changes instantly.
     volumes:
@@ -191,7 +149,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  localstack_data:
   registry_data:
   redisinsight_data:
   pgadmin_data:

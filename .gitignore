@@ -79,3 +79,6 @@ LICENSE
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ── Claude codebase memory (local only) ─────────────────
+memory.md

@@ -1,7 +1,6 @@
 """Projects, project members, and repository analysis."""
 import json
 import logging
-import re
 import secrets
 import uuid
 from typing import Literal, Optional
@@ -22,7 +21,8 @@ from ratelimit import limiter
 from secret_store import delete_project_secret, ensure_project_secret
 from shipzen_common.hostnames import vanity_hostname, vanity_problem
 from shipzen_common.sizes import scaling_problem
-from validation import (_NAMESPACE_RE, _PROJECT_NAME_RE, _REPO_URL_RE, _RESERVED_NS_EXACT, _RESERVED_NS_PREFIXES)
+from validation import (_NAMESPACE_RE, _PROJECT_NAME_RE, _REPO_URL_RE, _RESERVED_NS_EXACT, _RESERVED_NS_PREFIXES,
+                        check_branch, valid_branch)
 
 logger = logging.getLogger('api')
 router = APIRouter()
@@ -33,6 +33,11 @@ class CreateProjectRequest(BaseModel):
     namespace: str
     repo_url: Optional[str] = None
     branch: Optional[str] = "main"
+
+    @field_validator("branch")
+    @classmethod
+    def validate_branch(cls, v: Optional[str]) -> Optional[str]:
+        return check_branch(v)
 
     @field_validator("name")
     @classmethod
@@ -483,8 +488,8 @@ async def analyze_repo(request: Request, body: AnalyzeRequest, current_user: Use
     import tempfile
     from analyzer import RepoAnalyzer
 
-    # Validate branch name to prevent shell injection
-    if not re.match(r'^[a-zA-Z0-9_.-]{1,100}$', body.branch):
+    # Same branch rule as deploys (slashes allowed: feature/x can be analysed).
+    if not valid_branch(body.branch):
         raise HTTPException(status_code=400, detail="Invalid branch name")
 
     def _clone_and_analyze():

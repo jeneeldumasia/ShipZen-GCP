@@ -26,6 +26,9 @@ resource "helm_release" "kube_prometheus_stack" {
   name             = "kube-prometheus-stack"
   repository       = "https://prometheus-community.github.io/helm-charts"
   chart            = "kube-prometheus-stack"
+  # Pinned (was unpinned, so every fresh cluster pulled whatever was newest).
+  # Bump deliberately after reading the chart's upgrade notes.
+  version          = "94.4.0"
   namespace        = kubernetes_namespace.observability.metadata[0].name
   create_namespace = false
 
@@ -109,9 +112,11 @@ resource "helm_release" "kube_prometheus_stack" {
     value = "https://grafana-shipzen.jeneeldumasia.codes"
   }
 
+  # No embedding in other sites' iframes (clickjacking). The ShipZen UI links to
+  # Grafana instead of framing it.
   set {
     name  = "grafana.grafana\\.ini.security.allow_embedding"
-    value = "true"
+    value = "false"
   }
 
   set {
@@ -140,6 +145,13 @@ resource "helm_release" "kube_prometheus_stack" {
     value = "true"
   }
 
+  # Only dashboards from the observability namespace (where ShipZen's own live).
+  # The chart default with searchNamespace ALL let any namespace inject one.
+  set {
+    name  = "grafana.sidecar.dashboards.searchNamespace"
+    value = "observability"
+  }
+
   # Dashboard ConfigMaps choose their Grafana folder with the grafana_folder annotation
   # ("ShipZen" for everyone, "ShipZen (technical)" for operators). Without
   # foldersFromFilesStructure the annotation is ignored and everything lands in one folder.
@@ -162,11 +174,6 @@ resource "helm_release" "kube_prometheus_stack" {
   set {
     name  = "grafana.grafana\\.ini.dashboards.default_home_dashboard_path"
     value = "/tmp/dashboards/ShipZen/shipzen-overview.json"
-  }
-
-  set {
-    name  = "grafana.sidecar.dashboards.searchNamespace"
-    value = "ALL"
   }
 
   # Enable nodeExporter. Exception added via Kyverno PolicyException.

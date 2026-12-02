@@ -60,6 +60,10 @@ adopt google_container_cluster.primary      "projects/$P/locations/$CLUSTER_LOC/
   gcloud container clusters describe shipzen-cluster --zone "$CLUSTER_LOC" --project "$P"
 adopt google_container_node_pool.platform_nodes "projects/$P/locations/$CLUSTER_LOC/clusters/shipzen-cluster/nodePools/platform-nodes" \
   gcloud container node-pools describe platform-nodes --cluster shipzen-cluster --zone "$CLUSTER_LOC" --project "$P"
+adopt google_container_node_pool.build_nodes "projects/$P/locations/$CLUSTER_LOC/clusters/shipzen-cluster/nodePools/build-nodes" \
+  gcloud container node-pools describe build-nodes --cluster shipzen-cluster --zone "$CLUSTER_LOC" --project "$P"
+adopt google_container_node_pool.tenant_nodes "projects/$P/locations/$CLUSTER_LOC/clusters/shipzen-cluster/nodePools/tenant-nodes" \
+  gcloud container node-pools describe tenant-nodes --cluster shipzen-cluster --zone "$CLUSTER_LOC" --project "$P"
 
 # Service accounts
 adopt google_service_account.node_sa        "$(sa shipzen-node-sa)"    gcloud iam service-accounts describe "shipzen-node-sa@$P.iam.gserviceaccount.com" --project "$P"

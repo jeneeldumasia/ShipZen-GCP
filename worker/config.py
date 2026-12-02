@@ -15,14 +15,13 @@ class Config:
 
     STREAM_NAME = os.getenv("STREAM_NAME", "deploy_stream")
     CONSUMER_GROUP = os.getenv("CONSUMER_GROUP", "worker_group")
-    # Unique per pod via downward API
+    # Unique per pod: the deployment sets HOSTNAME from metadata.name.
     CONSUMER_NAME = os.getenv("HOSTNAME", "worker-1")
 
-    # Builder queue name in one place so worker and builder stay in sync.
-    # Set BUILDER_QUEUE_NAME env var if you rename the stream.
-    BUILDER_QUEUE_NAME = os.getenv("BUILDER_QUEUE_NAME", "builder_queue")
-
-    MAX_RETRIES = int(os.getenv("MAX_RETRIES", "3"))
+    # A failed message is not retried from the queue: it goes to the DLQ and the
+    # deployment is marked Failed, so the user sees the error and redeploys.
+    # (Known build failures get one automatic retry with a fix, failure_rules.py.)
+    # Messages a crashed worker left pending are reclaimed after this long.
     PENDING_MESSAGE_TIMEOUT_MS = int(
         os.getenv("PENDING_MESSAGE_TIMEOUT_MS", "3900000"))  # 65 minutes
 

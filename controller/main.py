@@ -2,7 +2,6 @@ import os
 import re
 import time
 import logging
-import yaml
 import psycopg2
 import datetime
 import queue
@@ -21,7 +20,6 @@ from jinja2 import Environment, FileSystemLoader
 from kubernetes import client, config as k8s_config
 from kubernetes.client.rest import ApiException
 from kubernetes.client.models import V1Lease, V1LeaseSpec, V1ObjectMeta
-from kubernetes.utils import create_from_yaml
 
 import redis
 from models import ProjectStatus, ProjectSchema
@@ -396,11 +394,15 @@ def _safe_health_path(value) -> str:
     return "/"
 
 
-def pinned_image(db_dep: dict) -> str:
+def pinned_image(db_dep: dict):
     """The image to run, pinned to its digest when the worker recorded one:
     a tag can be moved to other content, a digest can't.
-    Older deployments without a digest keep their tag."""
-    image = db_dep.get('image_uri') or 'nginx:latest'
+    Older deployments without a digest keep their tag. None when the release
+    has no image at all: it is never rendered (it used to fall back to
+    nginx:latest, which then ran as the tenant's app)."""
+    image = db_dep.get('image_uri')
+    if not image:
+        return None
     digest = db_dep.get('image_digest')
     if digest and valid_image_digest(digest):
         return f"{image}@{digest}"
@@ -428,10 +430,6 @@ def _k8s_slug(value: str, max_len: int = 40) -> str:
 _project_failures: dict = {}
 _deployment_failures: dict = {}
 
-
-def ensure_gar_repository(project_id: str):
-    # GCP Artifact Registry handles package creation automatically on push
-    pass
 
 from google.cloud import artifactregistry_v1
 
@@ -581,76 +579,6 @@ def _wait_for_schema(max_attempts: int = 30, delay: int = 10):
         f"Database schema not ready after {max_attempts * delay}s — aborting")
 
 
-def apply_manifests(manifest_str: str):
-    """
-    Parses the multi-document YAML and applies each document via the
-    kubernetes Python client. If the resource already exists, it is patched.
-    """
-    logger.info("Applying K8s manifests via Python client...")
-    docs = list(yaml.safe_load_all(manifest_str))
-    for doc in docs:
-        if doc is None:
-            continue
-
-        kind = doc.get("kind")
-        name = doc.get("metadata", {}).get("name")
-        namespace = doc.get("metadata", {}).get("namespace", "default")
-
-        try:
-            if kind == "HTTPRoute":
-                k8s_custom_api.create_namespaced_custom_object(
-                    "gateway.networking.k8s.io", "v1", namespace, "httproutes", doc)
-                logger.info(f"Applied: {kind} / {name}")
-                continue
-            elif kind == "ExternalSecret":
-                k8s_custom_api.create_namespaced_custom_object(
-                    "external-secrets.io", "v1beta1", namespace, "externalsecrets", doc)
-                logger.info(f"Applied: {kind} / {name}")
-                continue
-
-            create_from_yaml(k8s_client, yaml_objects=[doc], verbose=False)
-            logger.info(f"Applied: {kind} / {name}")
-        except ApiException as e:
-            if e.status == 409:
-                try:
-                    if kind == "Deployment":
-                        k8s_apps_api.patch_namespaced_deployment(
-                            name, namespace, doc)
-                    elif kind == "Service":
-                        k8s_core_api.patch_namespaced_service(
-                            name, namespace, doc)
-                    elif kind == "HTTPRoute":
-                        k8s_custom_api.patch_namespaced_custom_object(
-                            "gateway.networking.k8s.io", "v1", namespace, "httproutes", name, doc)
-                    elif kind == "ExternalSecret":
-                        k8s_custom_api.patch_namespaced_custom_object(
-                            "external-secrets.io", "v1beta1", namespace, "externalsecrets", name, doc)
-                    elif kind == "PodDisruptionBudget":
-                        client.PolicyV1Api().patch_namespaced_pod_disruption_budget(name, namespace, doc)
-                    elif kind == "NetworkPolicy":
-                        client.NetworkingV1Api().patch_namespaced_network_policy(name, namespace, doc)
-                    elif kind == "ResourceQuota":
-                        k8s_core_api.patch_namespaced_resource_quota(
-                            name, namespace, doc)
-                    elif kind == "LimitRange":
-                        k8s_core_api.patch_namespaced_limit_range(
-                            name, namespace, doc)
-                    elif kind == "Role":
-                        client.RbacAuthorizationV1Api().patch_namespaced_role(name, namespace, doc)
-                    elif kind == "RoleBinding":
-                        client.RbacAuthorizationV1Api().patch_namespaced_role_binding(name, namespace, doc)
-                    else:
-                        logger.warning(f"Patching not implemented for {kind}")
-                        continue
-                    logger.info(f"Patched: {kind} / {name}")
-                except Exception as patch_e:
-                    logger.error(f"Failed to patch {kind} {name}: {patch_e}")
-            else:
-                logger.warning(f"apply_manifests API error for {kind}: {e}")
-        except Exception as e:
-            logger.warning(f"apply_manifests error for {kind}: {e}")
-
-
 def check_namespace_exists(namespace: str) -> bool:
     try:
         k8s_core_api.read_namespace(name=namespace)
@@ -659,14 +587,6 @@ def check_namespace_exists(namespace: str) -> bool:
         if e.status == 404:
             return False
         raise
-
-
-def delete_namespace(namespace: str):
-    try:
-        k8s_core_api.delete_namespace(name=namespace)
-    except ApiException as e:
-        if e.status != 404:
-            raise
 
 
 @shipzen_reconciliation_duration_seconds.time()
@@ -792,7 +712,6 @@ def _reconcile_project(project_data: dict, global_deps: dict, global_svcs: dict,
                 commit_manifests_to_git(project.namespace, "tenant.yaml", manifests)
 
                 if check_namespace_exists(project.namespace):
-                    ensure_gar_repository(project.id)
                     ensure_project_secret(project.id)
                     project_cur.execute(
                         "UPDATE projects SET status = %s WHERE id = %s;",
@@ -825,6 +744,22 @@ def _reconcile_project(project_data: dict, global_deps: dict, global_svcs: dict,
                     logger.info(
                         f"Project {project.name} permanently cleaned up.")
 
+            elif project.status == ProjectStatus.FAILED:
+                # FAILED means the last sweep hit an error (GitHub API down, a bad
+                # manifest, ...). It used to be a dead end: nothing ever moved a
+                # project out of it, and the API refuses deploys unless Ready or
+                # Provisioning. Each sweep now retries from where it should be.
+                if project.deleted_at is not None:
+                    recovered = ProjectStatus.TERMINATING
+                elif check_namespace_exists(project.namespace):
+                    recovered = ProjectStatus.READY
+                else:
+                    recovered = ProjectStatus.PROVISIONING
+                project_cur.execute("UPDATE projects SET status = %s WHERE id = %s AND status = %s;",
+                                    (recovered.value, project.id, ProjectStatus.FAILED.value))
+                project_conn.commit()
+                logger.info(f"Project {project.name} recovered from Failed to {recovered.value}; retrying next sweep.")
+
             elif project.status == ProjectStatus.READY:
                 if not check_namespace_exists(project.namespace):
                     shipzen_drift_total.inc()
@@ -844,11 +779,14 @@ def _reconcile_project(project_data: dict, global_deps: dict, global_svcs: dict,
         # Use project_data['_id'] since 'id' was popped
         logger.error(f"Error reconciling project {project_data['_id']}: {e}")
         try:
-            # Fix 3: Re-use project_conn to set FAILED state and avoid Connection Pool Exhaustion Deadlock
+            # Fix 3: Re-use project_conn to set FAILED state and avoid Connection Pool Exhaustion Deadlock.
+            # A project being deleted keeps Terminating: marking it Failed would
+            # risk the FAILED recovery path above treating it as live.
+            project_conn.rollback()
             with project_conn.cursor() as err_cur:
                 err_cur.execute(
-                    "UPDATE projects SET status = %s WHERE id = %s;",
-                    (ProjectStatus.FAILED.value, project_data['_id'])
+                    "UPDATE projects SET status = %s WHERE id = %s AND status <> %s AND deleted_at IS NULL;",
+                    (ProjectStatus.FAILED.value, project_data['_id'], ProjectStatus.TERMINATING.value)
                 )
             project_conn.commit()
         except Exception as rb_err:
@@ -1018,6 +956,9 @@ def reconcile_deployments(conn, cur, project, global_deps, global_svcs, global_r
         # 1. Missing or Drifted Deployments
         for d_id, db_dep in db_deployments.items():
             if db_dep['state'] in ['Running', 'Verifying', 'Deploying']:
+                if pinned_image(db_dep) is None:
+                    logger.warning(f"Release {d_id} is {db_dep['state']} but has no image; not rendering it.")
+                    continue
                 k8s_dep = k8s_dep_names.get(d_id)
                 drifted = False
                 

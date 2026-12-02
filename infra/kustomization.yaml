@@ -8,7 +8,6 @@ resources:
   - controller/
   - worker/
   - api/
-  - scale/
   - ui/
 images:
   - name: shipzen-api
@@ -19,9 +18,6 @@ images:
 
   - name: shipzen-worker
     newTag: sha-bcd4e01
-
-  - name: shipzen-builder
-    newTag: latest
 
   - name: shipzen-ui
     newTag: sha-bcd4e01

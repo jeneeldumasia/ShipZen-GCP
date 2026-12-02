@@ -21,7 +21,7 @@ export function AutoRefresh({ projectId, deploymentId }: { projectId: string; de
     // Track whether we've received a terminal state so we stop reconnecting
     let done = false;
 
-    const TERMINAL_STATES = new Set(["Running", "Failed", "DLQ"]);
+    const TERMINAL_STATES = new Set(["Running", "Failed", "Superseded"]);
 
     const connect = () => {
       if (done || isUnmounted) return;

@@ -9,8 +9,24 @@ _REPO_URL_RE = re.compile(
     r'|git@[a-zA-Z0-9._\-]+:[a-zA-Z0-9._/\-]+\.git)\Z'
 )
 
-# Branch name validation regex — shared with webhook handler
+# Branch names: the worker re-checks with the same pattern before it clones.
+# Slashes are allowed (feature/x); git's own forbidden shapes are rejected too,
+# so a name can't look like an option (-x) or walk paths (a/../b).
 _BRANCH_RE = re.compile(r'^[a-zA-Z0-9_.\-/]{1,200}$')
+
+
+def valid_branch(name) -> bool:
+    return (isinstance(name, str) and bool(_BRANCH_RE.match(name))
+            and not name.startswith(("-", "/", "."))
+            and not name.endswith(("/", ".", ".lock"))
+            and ".." not in name and "//" not in name and "/." not in name)
+
+
+def check_branch(v):
+    """pydantic field validator body: None passes, anything else must be a valid branch."""
+    if v is not None and not valid_branch(v):
+        raise ValueError("branch must be a valid git branch name (letters, digits, '.', '_', '-', '/')")
+    return v
 
 # Namespace reservation: tenants cannot claim any name used by the platform at
 # the cluster level. Prefixes cover Kubernetes system namespaces; exact names

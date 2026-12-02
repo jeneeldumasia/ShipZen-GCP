@@ -35,6 +35,19 @@ UNPRIVILEGED = {
     "capabilities": {"drop": ["ALL"]},
     "seccompProfile": {"type": "RuntimeDefault"},
 }
+# Kaniko runs as root but not with root's full capability set. Docker's
+# default set for `docker build` RUN steps, minus NET_RAW and MKNOD: enough to
+# unpack layers (chown, chmod, setuid bits, file caps) and run package
+# managers, while raw sockets and device nodes stay unavailable. Before, the
+# container kept every capability the runtime grants by default.
+KANIKO_CAPABILITIES = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID",
+                       "SETPCAP", "NET_BIND_SERVICE", "SYS_CHROOT", "SETFCAP", "AUDIT_WRITE"]
+KANIKO_SECURITY = {
+    "runAsUser": 0,
+    "allowPrivilegeEscalation": False,
+    "capabilities": {"drop": ["ALL"], "add": KANIKO_CAPABILITIES},
+    "seccompProfile": {"type": "RuntimeDefault"},
+}
 # The images have no user 1000: give git and Nixpacks a writable HOME, and git
 # an identity so it never has to look the UID up in /etc/passwd.
 UNPRIVILEGED_ENV = [
@@ -184,11 +197,7 @@ class DockerfileBuilder(Builder):
                                 "volumeMounts": [
                                     {"name": "workspace", "mountPath": "/workspace"}
                                 ],
-                                "securityContext": {
-                                    "runAsUser": 0,
-                                    "allowPrivilegeEscalation": False,
-                                    "seccompProfile": {"type": "RuntimeDefault"}
-                                }
+                                "securityContext": dict(KANIKO_SECURITY)
                             }
                         ],
                         "volumes": [
@@ -377,11 +386,7 @@ EOF
                                 "volumeMounts": [
                                     {"name": "workspace", "mountPath": "/workspace"}
                                 ],
-                                "securityContext": {
-                                    "runAsUser": 0,
-                                    "allowPrivilegeEscalation": False,
-                                    "seccompProfile": {"type": "RuntimeDefault"}
-                                }
+                                "securityContext": dict(KANIKO_SECURITY)
                             }
                         ],
                         "volumes": [

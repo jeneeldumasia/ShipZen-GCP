@@ -86,6 +86,8 @@ class User:
 
 def _refuse_suspended(user: User) -> User:
     if user.suspended:
+        from security_events import record
+        record("suspended_signin")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your ShipZen account is suspended. Contact a platform admin.",
@@ -109,10 +111,10 @@ async def get_current_user(
 
     token = credentials.credentials
 
-    # Local Dev Bypass
-    # Explicitly deny local stub auth if ENVIRONMENT == "production"
+    # Local Dev Bypass: needs ENABLE_LOCAL_STUB_AUTH=true AND ENVIRONMENT explicitly
+    # "development". An unset ENVIRONMENT used to count as development here.
     if token == "stub-token":
-        if os.getenv("ENABLE_LOCAL_STUB_AUTH", "false").lower() != "true" or os.getenv("ENVIRONMENT", "development") == "production":
+        if os.getenv("ENABLE_LOCAL_STUB_AUTH", "false").lower() != "true" or os.getenv("ENVIRONMENT") != "development":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Stub authentication is disabled.",
@@ -176,6 +178,8 @@ async def get_current_user(
                 f"GitHub /user returned {resp.status_code} "
                 f"(rate-limit remaining={remaining}): {resp.text[:200]}")
             if resp.status_code == 401:
+                from security_events import record
+                record("token_invalid")
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="GitHub token is invalid, expired or revoked. Sign in again.",
@@ -247,6 +251,8 @@ async def get_current_user(
         if not invitation:
             logger.warning(f"Rejected sign-in from GitHub user '{user_info['login']}' "
                            f"(not in ALLOWED_GITHUB_USERS and no invitation)")
+            from security_events import record
+            record("signin_rejected")
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This ShipZen instance is invite-only. Your GitHub account hasn't been invited.",
