@@ -332,7 +332,13 @@ resource "google_artifact_registry_repository" "platform" {
   repository_id = "shipzen-platform"
   description   = "Docker repository for ShipZen platform services"
   format        = "DOCKER"
-  depends_on    = [google_project_service.apis]
+  # A pushed tag can never be moved to a different image, so sha-<commit> always
+  # means the image CI built from that commit. (build-push.yaml therefore no
+  # longer pushes a moving :latest tag.)
+  docker_config {
+    immutable_tags = true
+  }
+  depends_on = [google_project_service.apis]
 }
 
 # ── GCS Bucket for Build Logs ─────────────────────────────────────────────────
@@ -522,7 +528,11 @@ resource "tls_cert_request" "origin_cert" {
 
 resource "cloudflare_origin_ca_certificate" "origin_cert" {
   csr                = tls_cert_request.origin_cert.cert_request_pem
-  hostnames          = ["*.shipzen.jeneeldumasia.codes", "shipzen.jeneeldumasia.codes"]
+  # Every host ShipZen serves is one label under the zone: shipzen.<zone>,
+  # <release>-shipzen.<zone>, <vanity>-shipzen.<zone>, grafana-shipzen.<zone>,
+  # argocd.<zone>. *.jeneeldumasia.codes covers all of them, so Cloudflare's
+  # SSL mode can be "Full (strict)" (it used to cover only *.shipzen.<zone>).
+  hostnames          = ["*.jeneeldumasia.codes", "jeneeldumasia.codes", "*.shipzen.jeneeldumasia.codes", "shipzen.jeneeldumasia.codes"]
   request_type       = "origin-rsa"
   requested_validity = 5475 # 15 years
 }
@@ -543,12 +553,8 @@ resource "google_secret_manager_secret_version" "cloudflare_origin_cert" {
   })
 }
 
-# Allow external secrets operator / cert-manager to read it
-resource "google_secret_manager_secret_iam_member" "cert_access" {
-  secret_id = google_secret_manager_secret.cloudflare_origin_cert.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.platform_sa.email}"
-}
+# Read by ESO's platform store (operators.tf, eso_platform_secrets), not by the
+# API, worker or controller, so platform_sa has no access to it.
 
 # ── Outputs ───────────────────────────────────────────────────────────────────
 output "gcp_project" {

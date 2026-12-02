@@ -312,8 +312,10 @@ def _read_container_log(pod_name: str, container: str) -> str:
 
 
 def _publish_line(r, deployment_id: str, line: str):
+    # Build output can echo credentials (a tenant's script printing a token, a
+    # URL with basic auth): live lines are redacted like stored errors are.
     try:
-        r.publish(f"shipzen:logs:{deployment_id}", line)
+        r.publish(f"shipzen:logs:{deployment_id}", redact(line))
     except Exception:
         pass
 
@@ -403,7 +405,7 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
                     for line in raw_log[sent[c]:].splitlines():
                         _publish_line(r, deployment_id, line)
                     sent[c] = len(raw_log)
-                parts.append(f"--- {c} ---\n{raw_log}")
+                parts.append(f"--- {c} ---\n{redact(raw_log)}")
         except Exception as e:
             logger.warning(f"Failed to collect final logs: {e}")
         stdout_bytes = "\n".join(parts).encode("utf-8")

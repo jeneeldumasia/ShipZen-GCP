@@ -11,6 +11,8 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(false);
+  // Only admins see the Admin Console entry (the server blocks /admin anyway).
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -32,6 +34,9 @@ export function CommandPalette() {
   }, [router]);
 
   useEffect(() => {
+    if (open) {
+      api.users.me().then(me => setIsAdmin(!!me.is_admin)).catch(() => setIsAdmin(false));
+    }
     if (open && projects.length === 0) {
       setLoading(true);
       api.projects.list()
@@ -79,12 +84,14 @@ export function CommandPalette() {
               >
                 <Terminal size={18} /> Dashboard
               </Command.Item>
-              <Command.Item 
-                onSelect={() => { setOpen(false); router.push("/admin"); }}
-                className="flex items-center gap-3 px-4 py-4 text-base font-bold text-text-primary cursor-pointer aria-selected:bg-text-primary aria-selected:text-canvas-bg transition-colors"
-              >
-                <Terminal size={18} /> Admin Console
-              </Command.Item>
+              {isAdmin && (
+                <Command.Item
+                  onSelect={() => { setOpen(false); router.push("/admin"); }}
+                  className="flex items-center gap-3 px-4 py-4 text-base font-bold text-text-primary cursor-pointer aria-selected:bg-text-primary aria-selected:text-canvas-bg transition-colors"
+                >
+                  <Terminal size={18} /> Admin Console
+                </Command.Item>
+              )}
             </Command.Group>
 
             {projects.length > 0 && (

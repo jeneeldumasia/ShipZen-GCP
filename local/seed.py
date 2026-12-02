@@ -102,10 +102,10 @@ def seed():
 
         print("Seeding build record …")
         cur.execute("""
-            INSERT INTO builds (build_id, deployment_id, s3_log_uri, status, started_at, completed_at)
-            VALUES (%s, %s, 's3://shipzen-logs/logs/%s/build.log', 'Success', NOW() - INTERVAL '5 minutes', NOW() - INTERVAL '2 minutes')
+            INSERT INTO builds (build_id, deployment_id, gcs_log_uri, status, started_at, completed_at)
+            VALUES (%s, %s, %s, 'Success', NOW() - INTERVAL '5 minutes', NOW() - INTERVAL '2 minutes')
             ON CONFLICT (build_id) DO NOTHING;
-        """, (DEMO_BUILD_ID, DEMO_DEPLOY_RUN, DEMO_DEPLOY_RUN))
+        """, (DEMO_BUILD_ID, DEMO_DEPLOY_RUN, f"gs://local-build-logs/logs/{DEMO_DEPLOY_RUN}/build.log"))
 
         print("Seeding audit log entries …")
         cur.execute("""

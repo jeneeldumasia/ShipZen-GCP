@@ -140,7 +140,8 @@ export default function NewDeploymentPage() {
             />
           </div>
           <p className="text-xs text-text-secondary mt-1.5">
-            Public or private GitHub/GitLab repo. No Dockerfile needed — language is auto-detected.
+            A GitHub repository you can read (private ones too). No Dockerfile needed — the runtime is detected
+            automatically; Analyze works for github.com repositories.
           </p>
         </div>
 
@@ -277,9 +278,9 @@ export default function NewDeploymentPage() {
             <ol className="space-y-2">
               {[
                 `Clone ${repoName} @ ${branch}`,
-                "Detect runtime and build with Cloud Native Buildpacks",
-                "Push image to platform registry",
-                "Create Kubernetes deployment in your namespace",
+                "Build it in a sandbox: your Dockerfile with Kaniko, otherwise Nixpacks",
+                "Push the image to staging, then promote it by digest",
+                "Commit the release to GitOps; ArgoCD starts it in your namespace",
                 "Route traffic via platform gateway",
               ].map((step, i) => (
                 <li key={i} className="flex items-center gap-2.5 text-xs text-brand/80">

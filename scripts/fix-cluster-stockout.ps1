@@ -3,7 +3,7 @@
 
 param(
     [Parameter(Mandatory=$false)]
-    [string]$ProjectId = "project-ce3f7c39-eceb-4221-a76",
+    [string]$ProjectId = $env:GCP_PROJECT_ID,
     
     [Parameter(Mandatory=$false)]
     [string]$Region = "us-central1",
@@ -12,6 +12,11 @@ param(
     [Parameter(Mandatory=$false)]
     [string]$ClusterName = "shipzen-cluster"
 )
+
+if (-not $ProjectId) {
+    Write-Host "Set the GCP project: -ProjectId <id> or `$env:GCP_PROJECT_ID." -ForegroundColor Red
+    exit 1
+}
 
 # Add gcloud to PATH
 $gcloudPath = "$env:LOCALAPPDATA\Google\Cloud SDK\google-cloud-sdk\bin"
@@ -33,7 +38,7 @@ Write-Host ""
 Write-Host "OPTIONS:" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "1. DELETE and RECREATE cluster (Recommended)" -ForegroundColor Green
-Write-Host "   - Uses terraform to create fresh cluster with correct machine type (n2-standard-8)"
+Write-Host "   - Uses terraform to create fresh cluster with the machine types in terraform/ (platform pool: e2-standard-4)"
 Write-Host "   - Fixes zone selection and configuration"
 Write-Host "   - ⚠️  WARNING: This will destroy all existing workloads!" -ForegroundColor Yellow
 Write-Host ""

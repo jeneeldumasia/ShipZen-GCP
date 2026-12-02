@@ -1046,3 +1046,50 @@ def test_vanity_status_follows_the_route(env):
     assert env.client.get(url).json() == {"state": "pending", "hostname": "status-demo-shipzen.jeneeldumasia.codes"}
     routes["ready"] = True
     assert env.client.get(url).json()["state"] == "live"
+
+
+# ── December 2026 hardening ──────────────────────────────────────────────────
+
+def test_admins_cant_demote_themselves_or_the_last_admin(env, monkeypatch):
+    env.as_user("admin")
+    assert env.client.put("/admin/users/admin/role", json={"role": "user"}).status_code == 400  # yourself
+    monkeypatch.setitem(USERS, "stranger", "admin")
+    _sql("UPDATE users SET role = 'admin' WHERE id = 'stranger'")
+    env.as_user("stranger")
+    assert env.client.put("/admin/users/admin/role", json={"role": "user"}).status_code == 200  # two admins
+    env.as_user("admin")  # still an admin to the auth stub; the database now has one admin
+    r = env.client.put("/admin/users/stranger/role", json={"role": "user"})
+    assert r.status_code == 409 and "last admin" in r.json()["detail"]
+
+
+def test_queued_rollback_refuses_while_a_deploy_is_in_flight(env):
+    pid = _make_project(env)
+    _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state, created_at)
+            VALUES ('old', %s, 'https://github.com/o/r', 'img:old', 0, 8080, 'Running', NOW() - INTERVAL '1 hour'),
+                   ('live', %s, 'https://github.com/o/r', 'img:live', 1, 8080, 'Running', NOW() - INTERVAL '10 minutes'),
+                   ('busy', %s, 'https://github.com/o/r', 'img:busy', 1, 8080, 'Building', NOW())""", (pid, pid, pid))
+    env.as_user("editor")
+    r = env.client.post(f"/projects/{pid}/rollback")
+    assert r.status_code == 409 and "in progress" in r.json()["detail"]
+
+
+def test_project_reports_the_callers_role(env):
+    pid = _make_project(env)
+    for uid, role in (("owner", "owner"), ("editor", "editor"), ("viewer", "viewer"), ("admin", "admin")):
+        env.as_user(uid)
+        assert env.client.get(f"/projects/{pid}").json()["my_role"] == role
+
+
+def test_admin_restart_is_audited(env):
+    env.stubs.set("apps_v1", MagicMock())
+    env.as_user("admin")
+    assert env.client.post("/admin/system/restart").status_code == 200
+    assert _sql("SELECT action FROM audit_logs WHERE action = 'SYSTEM_RESTART'") == [("SYSTEM_RESTART",)]
+
+
+def test_deploy_rejects_bad_branch_names(env):
+    pid = _make_project(env)
+    env.as_user("editor")
+    for bad in ("-x", "a..b", "a b"):
+        r = env.client.post(f"/projects/{pid}/deployments", json={"repo_url": "https://github.com/o/r", "branch": bad})
+        assert r.status_code == 422, bad

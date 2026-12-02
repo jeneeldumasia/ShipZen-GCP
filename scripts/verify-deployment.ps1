@@ -123,7 +123,6 @@ $requiredNamespaces = @(
     "argocd",
     "shipzen-system",
     "shipzen-build",
-    "keda",
     "external-secrets",
     "envoy-gateway-system",
     "observability"
@@ -145,11 +144,12 @@ Write-SectionHeader "4. Core Platform Components"
 
 $criticalDeployments = @{
     "argocd" = @("argocd-server", "argocd-repo-server", "argocd-application-controller")
-    "shipzen-system" = @("shipzen-api", "shipzen-controller", "shipzen-worker", "postgres-postgresql", "redis-master")
-    "keda" = @("keda-operator")
+    # Deployments only (Redis, Prometheus and Alertmanager are StatefulSets; the
+    # database is Cloud SQL, outside the cluster).
+    "shipzen-system" = @("shipzen-api", "shipzen-controller", "shipzen-worker", "shipzen-ui")
     "external-secrets" = @("external-secrets", "external-secrets-webhook")
     "envoy-gateway-system" = @("envoy-gateway")
-    "observability" = @("kube-prometheus-stack-operator", "prometheus-kube-prometheus-prometheus", "alertmanager-kube-prometheus-alertmanager")
+    "observability" = @("kube-prometheus-stack-operator", "kube-prometheus-stack-grafana", "kube-prometheus-stack-kube-state-metrics", "alert-relay")
 }
 
 foreach ($ns in $criticalDeployments.Keys) {
@@ -265,7 +265,7 @@ if ($garRepos -match "shipzen-builds" -and $garRepos -match "shipzen-platform") 
 
 # Check GCS Bucket
 $gcsBuckets = gcloud storage buckets list --format="value(name)" 2>$null
-$buildLogsBucket = $gcsBuckets | Where-Object { $_ -match "shipzen-build-logs" }
+$buildLogsBucket = $gcsBuckets | Where-Object { $_ -match "-build-logs$" }   # <project>-build-logs
 if ($buildLogsBucket) {
     Write-Status "GCS build logs bucket exists: $buildLogsBucket" -Level Success
 } else {

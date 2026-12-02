@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
-import { api, Build } from "@/lib/api";
+import { api, Build, canWrite, k8sSlug } from "@/lib/api";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
 import { RestartAppButton } from "./RestartAppButton";
@@ -15,7 +15,7 @@ import { AppMetrics } from "./AppMetrics";
 export const dynamic = "force-dynamic";
 
 function Pulse({ state, url }: { state: string, url?: string }) {
-  const isFailed = state === "Failed" || state === "DLQ";
+  const isFailed = state === "Failed";
   const isLive = state === "Ready" || state === "Running" || state === "Success";
   const isActive = ["Queued", "Building", "Deploying", "Verifying"].includes(state);
 
@@ -66,7 +66,10 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
   const needsLiveUpdates = isActive;
   const shortId = deployment.deployment_id.slice(0, 8);
   const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN;
-  const appUrl = appDomain ? `https://${shortId}-${project.name}-${appDomain}` : `http://localhost:${deployment.port}`;
+  // Same slug the controller uses for the release hostname (the raw name broke
+  // the link for names with capitals, spaces or dots).
+  const appUrl = appDomain ? `https://${shortId}-${k8sSlug(project.name)}-${appDomain}` : `http://localhost:${deployment.port}`;
+  const writable = canWrite(project.my_role);
 
   return (
     <div className="w-full animate-fade-in relative">
@@ -79,15 +82,17 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
           {project.name}
         </Link>
 
-        <div className="flex items-center gap-4">
-          {isActive ? (
-            <CancelDeployButton projectId={params.id} deploymentId={params.depId} />
-          ) : (
-            <RestartAppButton projectId={params.id} deploymentId={params.depId} />
-          )}
-          
-          <RedeployButton projectId={params.id} deploymentId={params.depId} />
-        </div>
+        {writable && (
+          <div className="flex items-center gap-4">
+            {isActive ? (
+              <CancelDeployButton projectId={params.id} deploymentId={params.depId} />
+            ) : (
+              <RestartAppButton projectId={params.id} deploymentId={params.depId} />
+            )}
+
+            <RedeployButton projectId={params.id} deploymentId={params.depId} />
+          </div>
+        )}
       </div>
 
       <div className="text-center mb-8">

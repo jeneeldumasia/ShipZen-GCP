@@ -39,6 +39,9 @@ def log_audit_event(
                 )
         logger.info(
             f"Audit event logged: {action} on {resource_type} {resource_id} by {user_id}")
+        # Admin changes also feed the security alerts (security_events.py).
+        from security_events import record_audit_action
+        record_audit_action(action)
     except Exception as e:
         # Log and swallow — never let audit logging break the caller
         logger.error(

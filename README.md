@@ -62,8 +62,8 @@ an outbox row in one transaction → the outbox relay pushes it to Redis → a w
 a build Job and pushes the image → the controller commits the release's manifests to
 Git → ArgoCD syncs them → once the pods are ready, traffic switches to the new release.
 
-States: `Queued → Building → Deploying → Verifying → Running`, plus `Retry`, `Failed`
-and a dead-letter queue. The full picture is in [docs/architecture.md](docs/architecture.md).
+States: `Queued → Building → Deploying → Running`, plus `Failed` and `Superseded`;
+failed builds also land in a dead-letter queue. The full picture is in [docs/architecture.md](docs/architecture.md).
 
 ## Tech stack
 
@@ -74,7 +74,7 @@ and a dead-letter queue. The full picture is in [docs/architecture.md](docs/arch
 | Build | Kaniko, Nixpacks, gVisor |
 | Data | Cloud SQL Postgres, Redis Streams, GCS, Artifact Registry, Secret Manager |
 | Delivery | GitHub Actions, Terraform + HCP Terraform, ArgoCD |
-| Platform | External Secrets, Kyverno, ExternalDNS, KEDA, Velero |
+| Platform | External Secrets, Kyverno, ExternalDNS, Velero |
 | Observability | Prometheus, Grafana, Loki, Alertmanager |
 
 ## Repository layout

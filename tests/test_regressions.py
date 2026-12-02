@@ -274,7 +274,7 @@ def test_tenant_appset_cascades_deletes():
 def test_alert_rules_and_dashboards_only_query_exported_metrics():
     import re
     exported = set()
-    for f in ("worker/metrics.py", "controller/metrics.py", "api/main.py"):
+    for f in ["worker/metrics.py", "controller/metrics.py", *sorted(str(p.relative_to(ROOT)) for p in (ROOT / "api").glob("*.py"))]:
         exported |= set(re.findall(r"['\"](shipzen_[a-z_]+)['\"]", (ROOT / f).read_text()))
     rules = (ROOT / "infra/system/shipzen-alerts.yaml").read_text() + (ROOT / "infra/system/grafana-dashboards.yaml").read_text()
     used = {m.rstrip("_") for m in re.findall(r"\b(shipzen_[a-z_]+?)(?:_bucket|_count|_sum)?\b(?=[\[{(\s>])", rules)}
@@ -329,3 +329,49 @@ def test_tenant_manifests_are_refreshed_for_existing_projects(monkeypatch):
                         "commit_manifests_to_git": lambda *a, **k: committed.append(a)}):
         controller.refresh_tenant_manifests(projects)
     assert len(committed) == 1  # off-cadence sweeps do nothing
+
+
+# ── December 2026 hardening ──────────────────────────────────────────────────
+
+@pytest.mark.parametrize("name,ok", [
+    ("main", True), ("feature/login", True), ("release-1.2", True), ("a_b.c", True),
+    ("-x", False), ("/x", False), ("x/", False), ("a..b", False), ("a//b", False),
+    ("a/.b", False), ("x.lock", False), ("a b", False), ("", False), (None, False),
+])
+def test_branch_names_are_validated_in_the_api(name, ok):
+    from validation import valid_branch
+    assert valid_branch(name) is ok
+
+
+def test_api_cannot_patch_deployments_cluster_wide():
+    docs = [d for d in yaml.safe_load_all((ROOT / "infra/api/rbac.yaml").read_text()) if d]
+    bound = {d["roleRef"]["name"] for d in docs if d["kind"] == "ClusterRoleBinding"}
+    for role in (d for d in docs if d["kind"] == "ClusterRole" and d["metadata"]["name"] in bound):
+        for rule in role["rules"]:
+            assert not ("deployments" in rule["resources"] and "patch" in rule["verbs"]), role["metadata"]["name"]
+    tenant = (ROOT / "controller/templates/tenant.yaml.j2").read_text()
+    assert "name: shipzen-api-tenant" in tenant  # tenant namespaces bind it instead
+
+
+def test_worker_consumer_name_is_the_pod_name():
+    dep = yaml.safe_load((ROOT / "infra/worker/deployment.yaml").read_text())
+    env = {e["name"]: e for e in dep["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert env["HOSTNAME"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
+
+
+def test_failed_project_recovers(monkeypatch):
+    cur = MagicMock()
+    conn = MagicMock()
+    conn.cursor.return_value.__enter__.return_value = cur
+    g = controller._reconcile_project.__globals__
+    monkeypatch.setitem(g, "get_db_connection", lambda: conn)
+    monkeypatch.setitem(g, "close_db_connection", lambda c: None)
+    monkeypatch.setitem(g, "check_namespace_exists", lambda ns: True)
+    controller._reconcile_project({"id": "p1", "name": "demo", "namespace": "demo-ns", "status": "Failed"},
+                                  {}, {}, {}, {})
+    sql, params = cur.execute.call_args.args
+    assert "UPDATE projects SET status" in sql and params[0] == "Ready"
+
+
+def test_release_without_image_is_not_rendered():
+    assert controller.pinned_image({"image_uri": None}) is None

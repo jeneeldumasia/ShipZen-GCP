@@ -89,10 +89,19 @@ def update_user_role(request: Request, user_id: str, body: UpdateRoleRequest, cu
     if body.role not in ["admin", "user"]:
         raise HTTPException(
             status_code=400, detail="Invalid role. Must be 'admin' or 'user'.")
+    if body.role != "admin" and user_id == current_user.user_id:
+        raise HTTPException(status_code=400, detail="You can't remove your own admin role. Ask another admin.")
 
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
+                if body.role != "admin":
+                    # Never demote the last admin, or nobody can manage the platform.
+                    # FOR UPDATE serialises concurrent demotions.
+                    cur.execute("SELECT id FROM users WHERE role = 'admin' FOR UPDATE;")
+                    admins = {r[0] for r in cur.fetchall()}
+                    if user_id in admins and len(admins) <= 1:
+                        raise HTTPException(status_code=409, detail="That's the last admin. Promote someone else first.")
                 cur.execute(
                     # 'manual': granted by an admin, so the env-list check at
                     # sign-in leaves it alone (see database.get_or_create_user).
@@ -318,9 +327,12 @@ def restart_system(request: Request, current_user: User = Depends(get_current_us
             logger.error(f"Failed to restart {deploy_name}: {e}")
             errors.append(str(e))
             
+    log_audit_event(project_id=None, user_id=current_user.user_id, action="SYSTEM_RESTART",
+                    resource_type="platform", resource_id="shipzen-system",
+                    details={"deployments": ["shipzen-worker", "shipzen-api"], "errors": len(errors)})
     if errors:
         raise HTTPException(status_code=500, detail=f"Failed to restart some system pods: {', '.join(errors)}")
-        
+
     return {"status": "restarting"}
 
 
@@ -406,7 +418,8 @@ def admin_metrics(request: Request, current_user: User = Depends(get_current_use
     # 4. ArgoCD Sync
     try:
         custom_api = k8s_client.CustomObjectsApi()
-        apps = custom_api.list_cluster_custom_object('argoproj.io', 'v1alpha1', 'applications')
+        # Namespaced list: the API may read Applications only in argocd (infra/api/rbac.yaml).
+        apps = custom_api.list_namespaced_custom_object('argoproj.io', 'v1alpha1', 'argocd', 'applications')
         if apps.get('items'):
             app = next((a for a in apps['items'] if a['metadata']['name'] == 'shipzen-platform'), apps['items'][0])
             status = app.get('status', {}).get('sync', {}).get('status', 'Unknown')

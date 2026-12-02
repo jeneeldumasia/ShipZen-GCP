@@ -17,7 +17,7 @@ _SHARED = ["main", "database", "metrics", "models", "config", "auth", "audit",
            "analyzer", "queue_client", "state_machine", "builder",
            # api/ modules split out of main.py
            "background", "helpers", "platform_clients", "ratelimit", "secret_store",
-           "validation", "routers", "migrate"]
+           "validation", "routers", "migrate", "security_events", "github_access", "observability_client"]
 
 
 def _forget_shared_modules():

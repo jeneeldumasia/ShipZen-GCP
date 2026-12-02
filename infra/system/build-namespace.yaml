@@ -4,13 +4,14 @@ metadata:
   name: shipzen-build
   labels:
     shipzen.jeneeldumasia.codes/system: "true"
-    # Build pods require elevated permissions:
-    # - buildkit rootless needs seccompProfile=Unconfined + apparmor unconfined
-    # - BuildpackBuilder pack/dind needs privileged=true
-    # "privileged" PSS level allows all of the above.
-    pod-security.kubernetes.io/enforce: privileged
+    # Build Jobs run Kaniko as root (it must own the image filesystem) inside a
+    # gVisor sandbox, with capabilities dropped to Kaniko's minimum
+    # (worker/builder.py). Nothing here is privileged or uses host namespaces,
+    # so the namespace enforces the "baseline" Pod Security level. (It used to be
+    # "privileged" for BuildKit and dind builds, which no longer exist.)
+    pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/enforce-version: latest
-    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/warn: baseline
     pod-security.kubernetes.io/warn-version: latest
 ---
 # Caps what builds can use at once: each build asks for

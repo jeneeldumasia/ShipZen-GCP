@@ -968,6 +968,15 @@ data:
                           "ServersAlmostFull": {
                             "text": "Servers are almost full"
                           },
+                          "SignInRejectionsHigh": {
+                            "text": "Many sign-ins were refused"
+                          },
+                          "ApiAccessDeniedBurst": {
+                            "text": "Many requests were refused access"
+                          },
+                          "AdminChangeMade": {
+                            "text": "An admin changed a platform setting or user"
+                          },
                           "KubePodCrashLooping": {
                             "text": "A program keeps crashing"
                           },
@@ -4288,7 +4297,7 @@ data:
         {
           "type": "timeseries",
           "title": "Reconcile duration (avg)",
-          "description": "Leader's full sweep time. Should stay well under the 15 s interval.",
+          "description": "Leader's full sweep time. Should stay well under the 60 s sweep interval (RECONCILIATION_INTERVAL).",
           "targets": [
             {
               "datasource": {
@@ -5049,6 +5058,9 @@ data:
         "DeploysStuckInQueue": "Deploys are stuck waiting",
         "DeploysGaveUp": "Some deploys failed for good",
         "ServersAlmostFull": "Servers are almost full",
+        "SignInRejectionsHigh": "Many sign-ins were refused",
+        "ApiAccessDeniedBurst": "Many requests were refused access",
+        "AdminChangeMade": "An admin changed a platform setting or user",
         "KubePodCrashLooping": "A program keeps crashing",
         "KubePodNotReady": "A program is not starting",
         "KubeDeploymentReplicasMismatch": "A service is not fully running",

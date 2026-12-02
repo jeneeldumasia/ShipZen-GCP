@@ -3,6 +3,7 @@ import { MetricCard } from "@/components/MetricCard";
 import { Activity, Server, Users, Box, Network, Fingerprint } from "lucide-react";
 import { PlatformControls } from "./PlatformControls";
 import { SessionCost } from "./SessionCost";
+import Link from "next/link";
 import { api } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -13,14 +14,26 @@ export default async function AdminDashboardPage() {
     api.admin.deployments().catch(() => []),
     api.admin.users().catch(() => []),
     api.admin.auditLogs().catch(() => []),
-    api.admin.metrics().catch(() => ({
-      nodes: { total: 3, active: 3, cpu_usage_pct: 42 },
-      db: { storage_pct: 45, text: "45% (45GB/100GB)" },
-      redis: { hit_rate_pct: 98 },
-      argocd: { status: "Unknown" }
-    })),
+    // No made-up numbers when the API can't answer: show "Unavailable" instead.
+    api.admin.metrics().catch(() => null),
     api.platform.status().catch(() => ({ announcement: null, deploys_paused: false, pause_reason: null })),
   ]);
+
+  const m = metrics ?? {
+    nodes: { total: 0, active: 0, cpu_usage_pct: 0 },
+    db: { storage_pct: 0, text: "Unavailable" },
+    redis: { hit_rate_pct: 0 },
+    argocd: { status: "Unknown" },
+  };
+  const na = (v: string) => (metrics ? v : "—");
+  // Healthy only when every check actually came back good.
+  const health = !metrics ? "Unknown"
+    : m.nodes.total > 0 && m.nodes.active === m.nodes.total && m.argocd.status === "Synced" ? "Healthy" : "Degraded";
+  const healthStyle = health === "Healthy"
+    ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+    : health === "Degraded" ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+    : "bg-slate-500/10 text-text-secondary border-canvas-border";
+  const dot = health === "Healthy" ? "bg-emerald-500 animate-pulse" : health === "Degraded" ? "bg-amber-500" : "bg-slate-400";
 
   return (
     <div className="pb-12">
@@ -32,9 +45,9 @@ export default async function AdminDashboardPage() {
       {/* Metrics Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10 animate-fade-in" style={{ animationDuration: '0.3s' }}>
         <MetricCard label="Total Deployments" value={deployments.length} icon={Box} color="blue" trend={`${projects.length} Active Projects`} />
-        <MetricCard label="Active Nodes" value={`${metrics.nodes.active} / ${metrics.nodes.total}`} icon={Server} color={metrics.nodes.active === metrics.nodes.total ? "green" : "amber"} trend="Cluster Capacity" />
-        <MetricCard label="Platform Users" value={users.length} icon={Users} color="default" trend="Online" />
-        <MetricCard label="System Load" value={`${metrics.nodes.cpu_usage_pct}%`} icon={Activity} color={metrics.nodes.cpu_usage_pct > 80 ? "red" : "amber"} trend="Avg CPU Usage" />
+        <MetricCard label="Active Nodes" value={na(`${m.nodes.active} / ${m.nodes.total}`)} icon={Server} color={m.nodes.active === m.nodes.total ? "green" : "amber"} trend="Cluster Capacity" />
+        <MetricCard label="Platform Users" value={users.length} icon={Users} color="default" trend="Signed up" />
+        <MetricCard label="System Load" value={na(`${m.nodes.cpu_usage_pct}%`)} icon={Activity} color={m.nodes.cpu_usage_pct > 80 ? "red" : "amber"} trend="Avg CPU Usage" />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
@@ -48,9 +61,9 @@ export default async function AdminDashboardPage() {
                 <Network size={18} className="text-brand" />
                 Cluster Infrastructure
               </h2>
-              <span className="px-3 py-1 rounded-full text-xs font-mono bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center gap-1">
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Healthy
+              <span className={`px-3 py-1 rounded-full text-xs font-mono border flex items-center gap-1 ${healthStyle}`}>
+                <div className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+                {health}
               </span>
             </div>
             
@@ -58,40 +71,40 @@ export default async function AdminDashboardPage() {
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium text-text-secondary">ArgoCD Sync</span>
-                  <span className={`text-xs font-mono ${metrics.argocd.status === 'Synced' ? 'text-emerald-500' : 'text-amber-500'}`}>{metrics.argocd.status}</span>
+                  <span className={`text-xs font-mono ${m.argocd.status === 'Synced' ? 'text-emerald-500' : 'text-amber-500'}`}>{m.argocd.status}</span>
                 </div>
                 <div className="w-full bg-canvas-border h-1.5 rounded-full overflow-hidden">
-                  <div className={`${metrics.argocd.status === 'Synced' ? 'bg-emerald-500' : 'bg-amber-500'} h-full w-full`} />
+                  <div className={`${m.argocd.status === 'Synced' ? 'bg-emerald-500' : 'bg-amber-500'} h-full w-full`} />
                 </div>
               </div>
               
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium text-text-secondary">Database Storage</span>
-                  <span className="text-xs font-mono text-text-primary">{metrics.db.text}</span>
+                  <span className="text-xs font-mono text-text-primary">{m.db.text}</span>
                 </div>
                 <div className="w-full bg-canvas-border h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-brand h-full" style={{ width: `${metrics.db.storage_pct}%` }} />
+                  <div className="bg-brand h-full" style={{ width: `${m.db.storage_pct}%` }} />
                 </div>
               </div>
               
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium text-text-secondary">Redis Cache</span>
-                  <span className="text-xs font-mono text-text-primary">Hit Rate {metrics.redis.hit_rate_pct}%</span>
+                  <span className="text-xs font-mono text-text-primary">{na(`Hit Rate ${m.redis.hit_rate_pct}%`)}</span>
                 </div>
                 <div className="w-full bg-canvas-border h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-blue-500 h-full" style={{ width: `${metrics.redis.hit_rate_pct}%` }} />
+                  <div className="bg-blue-500 h-full" style={{ width: `${m.redis.hit_rate_pct}%` }} />
                 </div>
               </div>
 
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium text-text-secondary">Worker Nodes (CPU)</span>
-                  <span className={`text-xs font-mono ${metrics.nodes.cpu_usage_pct > 80 ? 'text-red-500' : 'text-amber-500'}`}>{metrics.nodes.cpu_usage_pct}%</span>
+                  <span className={`text-xs font-mono ${m.nodes.cpu_usage_pct > 80 ? 'text-red-500' : 'text-amber-500'}`}>{na(`${m.nodes.cpu_usage_pct}%`)}</span>
                 </div>
                 <div className="w-full bg-canvas-border h-1.5 rounded-full overflow-hidden">
-                  <div className={`${metrics.nodes.cpu_usage_pct > 80 ? 'bg-red-500' : 'bg-amber-500'} h-full`} style={{ width: `${metrics.nodes.cpu_usage_pct}%` }} />
+                  <div className={`${m.nodes.cpu_usage_pct > 80 ? 'bg-red-500' : 'bg-amber-500'} h-full`} style={{ width: `${m.nodes.cpu_usage_pct}%` }} />
                 </div>
               </div>
             </div>
@@ -128,9 +141,9 @@ export default async function AdminDashboardPage() {
               )}
             </div>
             
-            <button className="w-full mt-6 py-2 text-xs font-medium text-text-secondary hover:text-text-primary border border-canvas-border rounded-lg transition-colors">
+            <Link href="/admin/audit" className="block text-center w-full mt-6 py-2 text-xs font-medium text-text-secondary hover:text-text-primary border border-canvas-border rounded-lg transition-colors">
               View Full Audit Log
-            </button>
+            </Link>
           </div>
         </div>
       </div>

@@ -4,7 +4,9 @@ import { Check, Loader2 } from "lucide-react";
 
 type DeploymentState = "Queued" | "Building" | "Deploying" | "Verifying" | "Running" | "Failed" | "Cancelled";
 
-const STATES = ["Queued", "Building", "Deploying", "Verifying", "Running"];
+// The real pipeline: the worker builds, the controller starts the release.
+// (A "Verifying" step was shown here, but nothing ever sets that state.)
+const STATES = ["Queued", "Building", "Deploying", "Running"];
 
 export function ProgressBar({ state }: { state: DeploymentState }) {
   if (state === "Failed" || state === "Cancelled") {
@@ -23,7 +25,7 @@ export function ProgressBar({ state }: { state: DeploymentState }) {
     );
   }
 
-  const currentIndex = STATES.indexOf(state);
+  const currentIndex = STATES.indexOf(state === "Verifying" ? "Deploying" : state);
   const activeIndex = currentIndex === -1 ? 0 : currentIndex;
   const progressPercent = (activeIndex / (STATES.length - 1)) * 100;
 

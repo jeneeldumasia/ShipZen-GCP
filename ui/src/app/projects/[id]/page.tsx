@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap } from "lucide-react";
-import { api, Deployment } from "@/lib/api";
+import { api, Deployment, canManage, canWrite } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MetricCard } from "@/components/MetricCard";
 import { EmptyState } from "@/components/EmptyState";
@@ -13,6 +13,8 @@ import { Scaling } from "./Scaling";
 import { Webhooks } from "./Webhooks";
 import { ProjectShortcuts } from "./ProjectShortcuts";
 import { ProjectProvisioningStatus } from "./ProjectProvisioningStatus";
+import { RollbackButton } from "./RollbackButton";
+import { Members } from "./Members";
 
 function describeTrigger(t: string): string {
   if (t === "push") return "push";
@@ -39,6 +41,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const running  = deployments.filter(d => d.state === "Running").length;
   const failed   = deployments.filter(d => d.state === "Failed").length;
   const building = deployments.filter(d => ["Queued","Building","Deploying","Verifying"].includes(d.state)).length;
+  // Hide what the API would refuse anyway (viewers can't deploy; only owners delete).
+  const writable = canWrite(project.my_role);
+  const manager = canManage(project.my_role);
+  // Rollback needs an earlier production release that is still Running.
+  const canRollBack = writable && deployments.filter(d => d.state === "Running" && d.kind !== "preview").length > 1;
 
   return (
     <div>
@@ -60,10 +67,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         }
         actions={
           <>
-            <Link href={`/projects/${project.id}/deployments/new`} className="btn-primary">
-              <Plus size={15} /> Deploy
-            </Link>
-            <DeleteProjectButton projectId={project.id} projectName={project.name} />
+            {canRollBack && <RollbackButton projectId={project.id} />}
+            {writable && (
+              <Link href={`/projects/${project.id}/deployments/new`} className="btn-primary">
+                <Plus size={15} /> Deploy
+              </Link>
+            )}
+            {manager && <DeleteProjectButton projectId={project.id} projectName={project.name} />}
           </>
         }
       />
@@ -87,9 +97,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       <div className="card overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-canvas-border">
           <h2 className="text-sm font-semibold text-text-primary">Deployments</h2>
-          <Link href={`/projects/${project.id}/deployments/new`} className="btn-primary text-xs py-1.5 px-3">
-            <Plus size={13} /> Deploy
-          </Link>
+          {writable && (
+            <Link href={`/projects/${project.id}/deployments/new`} className="btn-primary text-xs py-1.5 px-3">
+              <Plus size={13} /> Deploy
+            </Link>
+          )}
         </div>
 
         {deployments.length === 0 ? (
@@ -97,11 +109,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
             icon={Rocket}
             title="No deployments yet"
             description="Submit a repository URL to deploy it to this project's namespace."
-            action={
+            action={writable ? (
               <Link href={`/projects/${project.id}/deployments/new`} className="btn-primary">
                 <Rocket size={15} /> Deploy Now
               </Link>
-            }
+            ) : undefined}
           />
         ) : (
           <table className="w-full text-sm">
@@ -170,6 +182,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         size: project.instance_size ?? "small", min: project.min_instances ?? 1, max: project.max_instances ?? 1,
       }} />
       <EnvVars projectId={project.id} />
+      {manager && <Members projectId={project.id} />}
       <Webhooks />
       <ProjectShortcuts projectId={project.id} />
     </div>

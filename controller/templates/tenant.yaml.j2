@@ -133,3 +133,20 @@ roleRef:
   kind: Role
   name: tenant-runner
   apiGroup: rbac.authorization.k8s.io
+---
+# Lets the ShipZen API restart this project's releases, refresh their
+# ExternalSecrets ("Apply env now") and read its vanity route. The ClusterRole
+# has no cluster-wide binding, so the API can do this only in tenant namespaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shipzen-api
+  namespace: {{ namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: shipzen-api-sa
+    namespace: shipzen-system
+roleRef:
+  kind: ClusterRole
+  name: shipzen-api-tenant
+  apiGroup: rbac.authorization.k8s.io

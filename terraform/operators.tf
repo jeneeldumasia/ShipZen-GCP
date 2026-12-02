@@ -1,18 +1,6 @@
 # Cluster Operators
-# KEDA, External Secrets Operator
-# All depend on GKE being ready.
-
-# ── KEDA ────────────────────────────────────────────────────────────────────
-resource "helm_release" "keda" {
-  name             = "keda"
-  repository       = "https://kedacore.github.io/charts"
-  chart            = "keda"
-  version          = "2.14.2"
-  namespace        = "keda"
-  create_namespace = true
-
-  depends_on = [time_sleep.wait_for_cluster_auth]
-}
+# External Secrets Operator, Gateway API, Envoy Gateway, ExternalDNS.
+# All depend on GKE being ready. (KEDA was installed here but nothing used it.)
 
 # ── External Secrets Operator ────────────────────────────────────────────────
 resource "google_service_account" "eso_sa" {
@@ -20,10 +8,36 @@ resource "google_service_account" "eso_sa" {
   display_name = "ShipZen External Secrets Operator Service Account"
 }
 
+# The platform store (gcp-secret-manager) syncs a fixed set of platform secrets
+# into shipzen-system and observability. Its identity used to be able to read
+# EVERY secret in the project, so anyone able to create an ExternalSecret there
+# (e.g. an ArgoCD admin) could read anything. Now it can read only these.
+# Adding a platform ExternalSecret for another Secret Manager secret? Add its
+# name here too.
+locals {
+  eso_platform_secrets = [
+    "shipzen-github",
+    "shipzen-github-app",
+    "shipzen-auth-secret",
+    "shipzen-data-key",
+    "shipzen-cloudflare-origin-cert",
+    "shipzen-telegram",
+  ]
+}
+
 resource "google_project_iam_member" "eso_secrets_accessor" {
   project = var.gcp_project
   role    = "roles/secretmanager.secretAccessor"
   member  = "serviceAccount:${google_service_account.eso_sa.email}"
+
+  condition {
+    title       = "ShipZen platform secrets only"
+    description = "Secrets synced by the gcp-secret-manager ClusterSecretStore"
+    expression = join(" || ", [
+      for name in local.eso_platform_secrets :
+      "resource.name.startsWith(\"projects/${data.google_project.this.number}/secrets/${name}/\")"
+    ])
+  }
 }
 
 resource "google_service_account_iam_binding" "eso_workload_identity" {
@@ -217,27 +231,51 @@ EOT
 }
 
 # ── ExternalDNS ──────────────────────────────────────────────────────────────
+# The Cloudflare token lives in its own Secret. It used to be passed as a helm
+# value, which put it in plain text in the helm release record (readable by
+# anyone who can read Secrets in external-dns, or run `helm get values`).
+resource "kubernetes_namespace_v1" "external_dns" {
+  metadata {
+    name = "external-dns"
+  }
+  depends_on = [time_sleep.wait_for_cluster_auth]
+}
+
+resource "kubernetes_secret_v1" "cloudflare_api_token" {
+  metadata {
+    name      = "cloudflare-api-token"
+    namespace = kubernetes_namespace_v1.external_dns.metadata[0].name
+  }
+  data = {
+    token = var.cloudflare_api_token
+  }
+}
+
 resource "helm_release" "external_dns" {
   name             = "external-dns"
   repository       = "https://kubernetes-sigs.github.io/external-dns/"
   chart            = "external-dns"
   version          = "1.14.3"
-  namespace        = "external-dns"
-  create_namespace = true
+  namespace        = kubernetes_namespace_v1.external_dns.metadata[0].name
+  create_namespace = false
+
+  values = [
+    yamlencode({
+      env = [{
+        name = "CF_API_TOKEN"
+        valueFrom = {
+          secretKeyRef = {
+            name = kubernetes_secret_v1.cloudflare_api_token.metadata[0].name
+            key  = "token"
+          }
+        }
+      }]
+    })
+  ]
 
   set {
     name  = "provider"
     value = "cloudflare"
-  }
-
-  set_sensitive {
-    name  = "env[0].name"
-    value = "CF_API_TOKEN"
-  }
-
-  set_sensitive {
-    name  = "env[0].value"
-    value = var.cloudflare_api_token
   }
 
   set {

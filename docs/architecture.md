@@ -46,7 +46,7 @@ ArgoCD makes the cluster match Git.
 | Gateway | `infra/system/gateway.yaml` | Envoy Gateway in `envoy-gateway-system` | One GCP load balancer for every hostname. Its source ranges allow only Cloudflare. |
 
 Supporting services: Redis (Bitnami chart, AOF on), Cloud SQL Postgres 15
-(`db-f1-micro`), External Secrets Operator, Kyverno, KEDA, ExternalDNS
+(`db-f1-micro`), External Secrets Operator, Kyverno, ExternalDNS
 (Cloudflare), Velero, kube-prometheus-stack and Loki. See
 [operations/monitoring.md](operations/monitoring.md) for the monitoring side.
 
@@ -78,9 +78,12 @@ sequenceDiagram
     C->>P: pods ready → Running, previous release scaled to 0
 ```
 
-Deployment states: `Queued → Building → Deploying → Verifying → Running`, with
-`Retry`, `Failed` and the dead-letter queue for builds that keep failing. A
-sweeper fails anything stuck in Queued/Building for over an hour.
+Deployment states: `Queued → Building → Deploying → Running`, plus `Failed` and
+`Superseded`. A build that fails goes to the dead-letter queue and its
+deployment to `Failed` (known build errors get one automatic retry with a fix
+first). A sweeper fails anything stuck in Queued/Building for over an hour.
+Projects are `Provisioning → Ready → Terminating`; a project whose reconcile
+errors is `Failed` until the controller's next sweep retries it.
 
 Every deployment gets its own hostname:
 `<first 8 chars of deployment id>-<project slug>-shipzen.jeneeldumasia.codes`.
@@ -150,7 +153,8 @@ Identity Federation; pods use GKE Workload Identity.
 |---|---|---|
 | `shipzen-platform-sa` | API, worker, controller | Manage Secret Manager secrets, write build logs, administer `shipzen-builds` |
 | `shipzen-builder-sa` | build Jobs, via a 1-hour token the worker mints per build (build pods have no identity of their own) | Push to `shipzen-staging`. Nothing else: builds run untrusted Dockerfiles. The worker copies each verified digest into `shipzen-builds`. |
-| `shipzen-eso-sa` | External Secrets Operator | Read secrets |
+| `shipzen-eso-sa` | External Secrets Operator (platform store) | Read the listed platform secrets only (`eso_platform_secrets`) |
+| `shipzen-eso-tenant-sa` | External Secrets Operator (tenant store) | Read `shipzen-project-*` secrets only |
 | `shipzen-node-sa` | GKE nodes | Logging, monitoring, image pulls |
 | `velero-backup-sa` | Velero | Its backup bucket |
 

@@ -37,16 +37,9 @@ variable "redis_password" {
 }
 
 variable "cloudflare_api_token" {
-  description = "Cloudflare API token for DNS-01 challenge (cert-manager). Must have Zone:DNS:Edit permission."
+  description = "Cloudflare API token for ExternalDNS records and the origin CA certificate. Needs Zone:DNS:Edit (and Origin CA key permission for the certificate)."
   type        = string
   sensitive   = true
-}
-
-variable "github_token" {
-  description = "GitHub Personal Access Token for ArgoCD to access private repositories. Needs 'repo' scope."
-  type        = string
-  sensitive   = true
-  default     = ""
 }
 
 variable "github_app_id" {

@@ -15,6 +15,7 @@ from database import get_connection
 from crypto_box import decrypt_value
 from helpers import check_deploy_limits, image_uri_for, queue_deployment
 from ratelimit import limiter
+from validation import valid_branch
 
 logger = logging.getLogger('api')
 router = APIRouter()
@@ -376,7 +377,7 @@ def _handle_pull_request(payload: dict) -> dict:
         logger.info(f"Ignored pull request #{number} from a fork: no preview for untrusted code")
         return {"message": "Pull requests from forks don't get previews"}
     sha, ref = head.get("sha"), head.get("ref")
-    if not isinstance(ref, str) or not ref or not isinstance(sha, str) or len(sha) > 40:
+    if not valid_branch(ref) or not isinstance(sha, str) or len(sha) > 40:
         return {"message": "event ignored"}
 
     created = []

@@ -148,7 +148,7 @@ gcloud compute instances start shipzen-devbox --zone=us-central1-a
 
 ## 7. Debugging the GKE Cluster
 
-Since the DevBox is authenticated via its Service Account (`shipzen-devbox-sa`), it has container admin access to your cluster and Artifact Registry.
+The DevBox's own service account (`shipzen-devbox-sa`) has `container.developer` (work with workloads, not cluster IAM/RBAC) and read-only Artifact Registry access, so a compromised VM can't take over the cluster or overwrite platform images. For admin work, sign in as yourself on the VM (`gcloud auth login`) instead of using the VM's identity.
 
 ```bash
 # Get cluster credentials
