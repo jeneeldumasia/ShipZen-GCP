@@ -28,6 +28,7 @@ from metrics import (
     shipzen_deployment_success_total,
     shipzen_active_deployments,
     shipzen_database_up,
+    shipzen_projects_failing,
     start_metrics_server
 )
 
@@ -446,12 +447,18 @@ def _record_project_result(p_id, ok: bool, now: float) -> None:
     if ok:
         _project_failures.pop(p_id, None)
         _project_retry_at.pop(p_id, None)
+        _update_failing_gauge()
         return
     failures = _project_failures.get(p_id, 0) + 1
     _project_failures[p_id] = failures
     if failures >= 3:
         delay = PROJECT_BACKOFF_BASE_SECONDS * 2 ** (failures - 3)
         _project_retry_at[p_id] = now + min(PROJECT_BACKOFF_MAX_SECONDS, delay)
+    _update_failing_gauge()
+
+
+def _update_failing_gauge() -> None:
+    shipzen_projects_failing.set(sum(1 for n in _project_failures.values() if n >= 3))
 
 
 from google.cloud import artifactregistry_v1
@@ -695,6 +702,7 @@ def reconcile():
         del _project_failures[k]
     for k in [k for k in _project_retry_at if k not in active_ids]:
         del _project_retry_at[k]
+    _update_failing_gauge()
 
     # Clean up GitOps folders whose project no longer exists (e.g. after a DB reset).
     gc_orphan_tenant_folders({row['namespace'] for row in projects})

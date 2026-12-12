@@ -255,8 +255,10 @@ def test_failing_project_is_retried_with_backoff_not_dropped():
     for _ in range(20):
         controller._record_project_result("p1", False, t)
     assert controller._project_due("p1", t + controller.PROJECT_BACKOFF_MAX_SECONDS)
+    assert controller.shipzen_projects_failing._value.get() == 1  # drives ProjectsNotReconciling
     controller._record_project_result("p1", True, t)
     assert controller._project_due("p1", t) and "p1" not in controller._project_failures
+    assert controller.shipzen_projects_failing._value.get() == 0
 
 
 def test_targeted_reconcile_skips_when_kubernetes_cannot_be_read():

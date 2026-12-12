@@ -55,6 +55,15 @@ spec:
           annotations:
             summary: "The controller cannot query Postgres"
 
+        - alert: ProjectsNotReconciling
+          expr: max(shipzen_projects_failing) > 0
+          for: 15m
+          labels:
+            severity: warning
+            namespace: shipzen-system
+          annotations:
+            summary: "{{ $value }} project(s) keep failing to reconcile; the controller is retrying them with backoff"
+
         - alert: DeploysStuckInQueue
           expr: max(shipzen_queue_depth) > 10
           for: 10m

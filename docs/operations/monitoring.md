@@ -42,6 +42,7 @@ Rules live in `infra/system/shipzen-alerts.yaml`:
 | GatewayDown | the Envoy proxy has no ready pods for 2 min |
 | DeployQueueDown | Redis isn't ready for 2 min |
 | DatabaseUnreachable | the controller can't query Postgres for 2 min |
+| ProjectsNotReconciling | a project's reconcile has failed 3+ times in a row for 15 min (the controller keeps retrying it with backoff; check its logs) |
 | DeploysStuckInQueue | more than 10 deploys waiting for 10 min |
 | DeploysGaveUp | anything in the dead-letter queue for 5 min |
 | ServersAlmostFull | over 90% of CPU or memory booked for 15 min |
