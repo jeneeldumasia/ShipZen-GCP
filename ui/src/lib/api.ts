@@ -197,6 +197,25 @@ export function deploymentCursor(d: Pick<Deployment, "updated_at" | "deployment_
   return `${d.updated_at}|${d.deployment_id}`;
 }
 
+/** The address a release answers at, as the controller names its route:
+ *  <first 8 of the id>-<project slug>-<app domain>. */
+export function releaseUrl(deploymentId: string, projectName: string, appDomain: string): string {
+  return `https://${deploymentId.slice(0, 8)}-${k8sSlug(projectName)}-${appDomain}`;
+}
+
+/** Where a project's app answers: its vanity name if it has one (that always
+ *  follows the live release), else the live release's own address. Null when
+ *  nothing is live. */
+export function projectAppUrl(
+  project: Pick<Project, "name" | "subdomain" | "live_deployment_id">,
+  liveRunning: boolean,
+  appDomain: string | undefined,
+): string | null {
+  if (!appDomain || !project.live_deployment_id || !liveRunning) return null;
+  if (project.subdomain) return `https://${project.subdomain}-${appDomain}`;
+  return releaseUrl(project.live_deployment_id, project.name, appDomain);
+}
+
 /** The release hostname slug, exactly as the controller builds it (_k8s_slug). */
 export function k8sSlug(value: string, maxLen = 40): string {
   const slug = (value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

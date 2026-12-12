@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  ApiError, auditActor, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
+  ApiError, auditActor, projectAppUrl, releaseUrl, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
 } from "./api.ts";
 
 const fixture = JSON.parse(
@@ -91,4 +91,16 @@ test("a ?page= value becomes a page number from 1", () => {
   assert.equal(pageNumber(["2", "5"]), 2);
   for (const bad of ["0", "-1", "2.5", "abc", ""]) assert.equal(pageNumber(bad), 1);
   assert.equal(pageNumber("99999999"), 10000);
+});
+
+test("a project's app address: vanity name first, else the live release's", () => {
+  const p = { name: "My App", subdomain: null, live_deployment_id: "abcdef1234567890" };
+  assert.equal(releaseUrl("abcdef1234567890", "My App", "shipzen.example.com"),
+    "https://abcdef12-my-app-shipzen.example.com");
+  assert.equal(projectAppUrl(p, true, "shipzen.example.com"), "https://abcdef12-my-app-shipzen.example.com");
+  assert.equal(projectAppUrl({ ...p, subdomain: "myapp" }, true, "shipzen.example.com"),
+    "https://myapp-shipzen.example.com");
+  assert.equal(projectAppUrl(p, false, "shipzen.example.com"), null);
+  assert.equal(projectAppUrl({ ...p, live_deployment_id: null }, true, "shipzen.example.com"), null);
+  assert.equal(projectAppUrl(p, true, undefined), null);
 });
