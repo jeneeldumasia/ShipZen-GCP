@@ -50,9 +50,14 @@ export function Members({ projectId }: { projectId: string }) {
     try {
       await api.projects.transferOwnership(projectId, userId);
       toast.success(`${who} now owns this project`);
-      router.refresh();  // you're an editor now, so this panel goes away
+      // Show the swap here (an admin keeps this panel); for the old owner, now an
+      // editor, the refresh removes the panel.
+      setMembers((ms) => ms.map((m) => m.user_id === userId ? { ...m, role: "owner" }
+                                    : m.role === "owner" ? { ...m, role: "editor" } : m));
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't transfer the project");
+    } finally {
       setBusy(null);
     }
   }
