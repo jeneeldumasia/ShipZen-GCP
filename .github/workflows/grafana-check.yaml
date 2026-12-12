@@ -1,0 +1,42 @@
+name: Grafana Check
+
+# Makes sure the "claude" Grafana service account (Editor) and its token exist
+# (scripts/grafana-service-account.sh; the token stays in the Kubernetes Secret
+# observability/grafana-claude-token), then checks with that token that the
+# dashboards the ShipZen UI links to exist. Results are run annotations.
+# Reads Grafana only, apart from creating the account and token.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: 'gke-gcloud-auth-plugin'
+
+      - name: Configure kubectl
+        run: gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Grafana service account
+        run: bash scripts/grafana-service-account.sh
+
+      - name: Check dashboards
+        run: bash scripts/grafana-check.sh

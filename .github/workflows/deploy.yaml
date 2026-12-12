@@ -203,6 +203,11 @@ jobs:
           sleep 10
 
 
+      - name: Grafana service account for automated checks
+        # The "claude" account (Editor) and its token in observability/grafana-claude-token.
+        continue-on-error: true
+        run: bash scripts/grafana-service-account.sh
+
       - name: Wait for Load Balancer
         run: |
           echo "Waiting for Load Balancer to be provisioned by GCP..."
