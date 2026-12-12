@@ -157,3 +157,17 @@ Unpinned `>=` requirements meant each build could install different code.
 **Cost.** CI takes a few minutes longer. Major upgrades (React, ESLint, the GCP
 actions) are done by hand, and Python upgrades are a re-run of the lock script.
 
+## 16. Terraform state lives in a GCS bucket in the project
+**Decision.** The platform's state is in `gs://<project>-shipzen-tfstate` under
+the prefix `shipzen-platform`, with GCS's built-in locking. The bucket is outside
+Terraform, created on first use by `scripts/terraform-init.sh`, versioned, and
+keeps the last 10 older states.
+**Why.** HashiCorp suspended HCP Terraform in December 2026 after finding
+unauthorized access, and every deploy stopped at `terraform init`. A bucket in
+the same project removes that outside dependency and the `TF_API_TOKEN` secret;
+the workflows already sign in to GCP. The old state couldn't be read, so the
+first apply started empty and `adopt-orphaned-resources.sh` imported whatever
+the last teardown had kept.
+**Cost.** A few KB, inside the GCS free tier. Locks are cleared with
+`terraform force-unlock` instead of a web page. The DevBox in
+`terraform-devbox/` still uses HCP Terraform.

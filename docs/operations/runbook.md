@@ -33,7 +33,7 @@ billing.
 | Grafana | https://grafana-shipzen.jeneeldumasia.codes (user `admin`, password from the `GRAFANA_PASSWORD` secret) |
 | kubectl | `gcloud container clusters get-credentials shipzen-cluster --region us-central1 --project <project>` |
 | Tenant manifests | https://github.com/jeneeldumasia/shipzen-tenants |
-| Terraform state | HCP Terraform, org `jeneel-shipzen`, workspace `ShipZen-GCP` |
+| Terraform state | `gs://<project>-shipzen-tfstate/shipzen-platform/` (versioned; `scripts/terraform-init.sh` creates the bucket and runs init) |
 
 The ArgoCD admin password is in the `argocd-initial-admin-secret` Secret in the
 `argocd` namespace (or `ARGOCD_ADMIN_PASSWORD` if set). Don't commit it or put it
@@ -170,8 +170,8 @@ Start with **Cluster Report**, then the Grafana **Overview** page.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Apply fails with `Error 409: ... already exists` | A previous run created resources whose state never reached HCP Terraform | The adopt step imports them; rerun the apply. If one still fails, its import error is in the run's annotations. |
-| Terraform says the state is locked | A cancelled run left the lock in HCP Terraform | Workspace → Settings → Locking → force unlock, then rerun. |
+| Apply fails with `Error 409: ... already exists` | A previous run created resources whose state was never saved | The adopt step imports them; rerun the apply. If one still fails, its import error is in the run's annotations. |
+| Terraform says the state is locked | A cancelled run left the lock file in the state bucket | `terraform force-unlock <lock id>` from `terraform/` (the error prints the id), then rerun. |
 | Pods run an old image after a merge | The rollout didn't finish, or ArgoCD is stuck retrying an old sync | Rerun **Build and Push**; its rollout step terminates a stuck sync and starts a fresh one. |
 | A deploy stays in Building | Builder Job failing or no node room | Build log in the UI; `kubectl get jobs,pods -n shipzen-build`; Grafana "Room to grow". |
 | An app shows Offline | Crashing, wrong port, or out of memory | Grafana **Your app** → crashes and logs. The app must listen on `$PORT` on `0.0.0.0`. |
