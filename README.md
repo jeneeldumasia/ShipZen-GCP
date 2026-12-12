@@ -119,6 +119,9 @@ Then create a project in the UI, pick a branch and deploy. See [docs/using-shipz
 pip install --require-hashes -r tests/requirements.txt   # all services + test tools, pinned
 pytest    # Docker/Postgres-backed tests skip themselves when Docker isn't available
 
+# UI checks and unit tests
+cd ui && npm ci && npm run lint && npm run typecheck && npm test && cd ..
+
 # Postgres, Redis and the API with stub auth (no Kubernetes needed)
 docker compose -f docker-compose.local.yml up
 ```
@@ -128,7 +131,7 @@ docker compose -f docker-compose.local.yml up
 Every pull request to `main` runs:
 
 - **Python:** flake8 and the pytest suite, installed from hashed lock files (and a check that the locks match `requirements.in`).
-- **UI:** ESLint, a TypeScript check and a production `next build`.
+- **UI:** ESLint, a TypeScript check, unit tests (Node's built-in runner) and a production `next build`.
 - **Images:** all four platform images are built (not pushed) and smoke-tested; the UI is started with a read-only root filesystem, as Kubernetes runs it.
 - **Infrastructure:** `terraform validate` for both stacks, every kustomization rendered and checked against Kubernetes and CRD schemas (kubeconform), and a Trivy misconfiguration scan of Terraform, manifests and Dockerfiles.
 

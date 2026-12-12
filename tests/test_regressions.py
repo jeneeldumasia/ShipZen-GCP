@@ -281,6 +281,15 @@ def test_project_names_are_slugged_before_rendering():
     assert controller._k8s_slug("My App") == "my-app"
 
 
+def test_release_slug_matches_the_ui():
+    """The UI rebuilds the release hostname for its app link (k8sSlug in
+    ui/src/lib/api.ts); ui/src/lib/api.test.mts checks the same cases."""
+    import json
+    cases = json.loads((ROOT / "tests/fixtures/slug-cases.json").read_text())["cases"]
+    for case in cases:
+        assert controller._k8s_slug(case["name"]) == case["slug"], case["name"]
+
+
 def test_orphan_gc_removes_only_unowned_folders():
     listing = {"namespaces": [{"name": n, "type": "dir"} for n in ("live", "orphan")],
                "orphan": [{"name": "tenant.yaml", "type": "file"}]}

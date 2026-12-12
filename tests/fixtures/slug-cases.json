@@ -1,0 +1,61 @@
+{
+  "_comment": "Release hostnames use this slug: the controller builds it (_k8s_slug in controller/main.py) and the UI rebuilds it for the app link (k8sSlug in ui/src/lib/api.ts). Both test suites check these cases, so the two can't drift apart.",
+  "cases": [
+    {
+      "name": "My App",
+      "slug": "my-app"
+    },
+    {
+      "name": "my-app",
+      "slug": "my-app"
+    },
+    {
+      "name": "  Spaces  around ",
+      "slug": "spaces-around"
+    },
+    {
+      "name": "x\"\n---\nkind: Evil",
+      "slug": "x-kind-evil"
+    },
+    {
+      "name": "UPPER_case.name",
+      "slug": "upper-case-name"
+    },
+    {
+      "name": "---",
+      "slug": "app"
+    },
+    {
+      "name": "",
+      "slug": "app"
+    },
+    {
+      "name": "café ünïcode",
+      "slug": "caf-n-code"
+    },
+    {
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b",
+      "slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "123",
+      "slug": "123"
+    },
+    {
+      "name": "a--b__c",
+      "slug": "a-b-c"
+    },
+    {
+      "name": "KelvinK",
+      "slug": "kelvink"
+    },
+    {
+      "name": "emoji 🚀 app",
+      "slug": "emoji-app"
+    }
+  ]
+}
