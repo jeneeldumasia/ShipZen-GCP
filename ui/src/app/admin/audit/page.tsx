@@ -1,24 +1,15 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { Zap, Clock } from "lucide-react";
-import { getBaseUrl, type AuditLog } from "@/lib/api";
+import { api } from "@/lib/api";
 
 export const metadata = { title: "Audit log" };
-
-async function getAuditLogs(token: string): Promise<AuditLog[]> {
-  const res = await fetch(`${getBaseUrl()}/admin/audit-logs`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store"
-  });
-  if (!res.ok) return [];
-  return res.json();
-}
 
 export default async function AdminAuditPage() {
   const session = await auth();
   if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
 
-  const logs = await getAuditLogs((session as { accessToken?: string }).accessToken as string);
+  const logs = await api.admin.auditLogs();
 
   return (
     <div className="space-y-6">

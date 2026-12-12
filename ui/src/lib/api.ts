@@ -148,6 +148,9 @@ export function canManage(role?: ProjectRole): boolean {
 /** Deployments per page of a project's list (the API's default page size). */
 export const DEPLOYMENTS_PAGE_SIZE = 20;
 
+/** GET /admin/deployments' default page size. */
+export const ADMIN_DEPLOYMENTS_PAGE_SIZE = 50;
+
 /** The API's keyset cursor for the page after this deployment. */
 export function deploymentCursor(d: Pick<Deployment, "updated_at" | "deployment_id">): string {
   return `${d.updated_at}|${d.deployment_id}`;
@@ -391,7 +394,10 @@ export const api = {
 
   admin: {
     users: () => request<AdminUser[]>("/admin/users"),
-    deployments: () => request<AdminDeployment[]>("/admin/deployments"),
+    /** One page of every project's deployments, newest first. */
+    deployments: (cursor?: string) =>
+      request<AdminDeployment[]>("/admin/deployments" +
+        (cursor ? `?cursor=${encodeURIComponent(cursor)}` : "")),
     auditLogs: () => request<AuditLog[]>("/admin/audit-logs"),
     metrics: () => request<AdminMetrics>("/admin/metrics"),
     restartSystem: () =>
