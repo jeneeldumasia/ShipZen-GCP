@@ -39,6 +39,7 @@ EXPECTED_ROUTES = {
     ("PUT", "/projects/{project_id}/subdomain"),
     ("GET", "/projects/{project_id}/members"), ("POST", "/projects/{project_id}/members"),
     ("DELETE", "/projects/{project_id}/members/{target_user_id}"),
+    ("PUT", "/projects/{project_id}/members/{target_user_id}"),
     ("POST", "/projects/{project_id}/deployments"), ("GET", "/projects/{project_id}/deployments"),
     ("GET", "/projects/{project_id}/deployments/{deployment_id}"),
     ("POST", "/projects/{project_id}/deployments/{deployment_id}/cancel"),
@@ -325,6 +326,31 @@ def test_members_are_managed_by_owner_only(env):
     assert env.client.post(f"/projects/{pid}/members", json={"email": "stranger@example.com", "role": "viewer"}).status_code == 409
     assert env.client.post(f"/projects/{pid}/members", json={"email": "nobody@example.com", "role": "viewer"}).status_code == 404
     assert env.client.post(f"/projects/{pid}/members", json={"email": "x@example.com", "role": "owner"}).status_code == 422
+
+
+def test_adding_a_member_ignores_capitals_in_the_email(env):
+    pid = _make_project(env)
+    env.as_user("owner")
+    r = env.client.post(f"/projects/{pid}/members", json={"email": "  Stranger@Example.COM ", "role": "viewer"})
+    assert r.status_code == 201 and r.json()["user_id"] == "stranger"
+
+
+def test_owners_change_a_members_role_in_place(env):
+    pid = _make_project(env)
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/members/viewer", json={"role": "editor"}).status_code == 403
+
+    env.as_user("owner")
+    assert env.client.put(f"/projects/{pid}/members/viewer", json={"role": "owner"}).status_code == 422
+    assert env.client.put(f"/projects/{pid}/members/owner", json={"role": "viewer"}).status_code == 403
+    assert env.client.put(f"/projects/{pid}/members/stranger", json={"role": "viewer"}).status_code == 404
+
+    r = env.client.put(f"/projects/{pid}/members/viewer", json={"role": "editor"})
+    assert r.status_code == 200 and r.json() == {"user_id": "viewer", "email": "viewer@example.com", "role": "editor"}
+    assert _sql("SELECT role FROM project_members WHERE project_id = %s AND user_id = 'viewer'", (pid,)) == [("editor",)]
+    assert env.client.put(f"/projects/{pid}/members/viewer", json={"role": "editor"}).status_code == 200  # no change
+    entries = _sql("SELECT details FROM audit_logs WHERE project_id = %s AND action = 'UPDATE_MEMBER_ROLE'", (pid,))
+    assert [e[0] for e in entries] == [{"email": "viewer@example.com", "from": "viewer", "role": "editor"}]
 
 
 def test_member_removal_rules(env):
