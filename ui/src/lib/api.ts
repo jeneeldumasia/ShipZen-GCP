@@ -401,7 +401,8 @@ export const api = {
     cost: () => request<SessionCost>("/admin/cost"),
     invitations: () => request<Invitation[]>("/admin/invitations"),
     createInvitation: (body: NewInvitation) =>
-      request<Invitation>("/admin/invitations", { method: "POST", body: JSON.stringify(body) }),
+      // emailed: the API sent them a sign-in link (only for an email address, with email set up).
+      request<Invitation & { emailed: boolean }>("/admin/invitations", { method: "POST", body: JSON.stringify(body) }),
     revokeInvitation: (id: string) =>
       request<{ message: string }>(`/admin/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }),
   },

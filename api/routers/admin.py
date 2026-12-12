@@ -15,6 +15,7 @@ from audit import log_audit_event
 from auth import User, evict_user_token_cache, get_current_user
 from database import get_connection
 from helpers import _serialize
+from shipzen_common import notify
 from platform_clients import _redis_client, apps_v1, get_redis
 from ratelimit import limiter
 
@@ -203,7 +204,11 @@ def create_admin_invitation(request: Request, body: CreateInvitationRequest,
     log_audit_event(project_id=None, user_id=current_user.user_id, action="CREATE_INVITATION",
                     resource_type="invitation", resource_id=str(inv["id"]),
                     details={"github_login": inv["github_login"], "email": inv["email"], "role": inv["role"]})
-    return _serialize(inv)
+    out = _serialize(inv)
+    # Emailed only when it names an address and Resend is set up (RESEND_API_KEY);
+    # otherwise the admin tells the person, and the UI says so.
+    out["emailed"] = bool(inv["email"]) and notify.send_invitation(inv["email"], inv["role"], inv.get("expires_at"))
+    return out
 
 
 @router.delete("/admin/invitations/{invitation_id}", tags=["Admin"])

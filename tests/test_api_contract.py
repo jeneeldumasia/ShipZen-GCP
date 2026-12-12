@@ -1248,3 +1248,29 @@ def test_admin_metrics_reads_nodes_database_and_argocd(env):
     env.stubs.set("get_connection", down)
     m = env.client.get("/admin/metrics").json()
     assert m["argocd"] == {"status": "Unknown"} and m["db"]["text"] == "Unavailable"
+
+
+def test_an_email_invitation_is_emailed_when_email_is_set_up(env, monkeypatch):
+    from shipzen_common import notify
+    sent = []
+    monkeypatch.setattr(notify, "send_email", lambda to, subject, text, html: sent.append((to, subject, text)) or True)
+    env.as_user("admin")
+
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    r = env.client.post("/admin/invitations", json={"email": "nokey@example.com"})
+    assert r.status_code == 201 and r.json()["emailed"] is False and sent == []
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    r = env.client.post("/admin/invitations", json={"github_login": "someone"})
+    assert r.json()["emailed"] is False and sent == []  # no address to send to
+
+    r = env.client.post("/admin/invitations", json={"email": "Friend@Example.com", "role": "admin"})
+    assert r.status_code == 201 and r.json()["emailed"] is True
+    (to, subject, text), = sent
+    assert to == ["friend@example.com"] and subject == "You're invited to ShipZen"
+    assert "as a platform admin" in text and notify.UI_URL in text and "valid until" in text
+
+    # Resend refusing it doesn't fail the invitation; the UI then says to pass the link on.
+    monkeypatch.setattr(notify, "send_email", lambda *a: False)
+    r = env.client.post("/admin/invitations", json={"email": "later@example.com", "expires_in_days": None})
+    assert r.status_code == 201 and r.json()["emailed"] is False
