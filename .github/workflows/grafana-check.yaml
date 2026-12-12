@@ -40,3 +40,13 @@ jobs:
 
       - name: Check dashboards
         run: bash scripts/grafana-check.sh
+
+      # From the runner, through Cloudflare, the way a visitor reaches them.
+      - name: Public addresses
+        run: |
+          out=""
+          for u in https://shipzen.jeneeldumasia.codes/ https://shipzen.jeneeldumasia.codes/api/v1/healthz https://grafana-shipzen.jeneeldumasia.codes/login https://argocd.jeneeldumasia.codes/; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$u" )
+            out+="$u: $code%0A"
+          done
+          echo "::notice title=Public addresses::$out"
