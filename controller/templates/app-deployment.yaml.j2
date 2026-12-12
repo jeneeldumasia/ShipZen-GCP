@@ -48,6 +48,9 @@ spec:
       labels:
         app: {{ deployment_name }}
       annotations:
+        {#- Nothing reads these yet: Prometheus only follows ServiceMonitors and
+            PodMonitors (docs/roadmap.md, item 7). Left as they are because
+            changing the pod template restarts every app. #}
         prometheus.io/scrape: "true"
         prometheus.io/port: "{{ port | default(8080) }}"
         prometheus.io/path: "/metrics"

@@ -15,4 +15,4 @@ What's open, most important first. Done items are deleted, not ticked:
 
 ## Product
 6. **Custom domains** for user apps.
-7. **Opt-in app metrics.** Scrape `/metrics` only for apps that declare it (for example in `shipzen.yaml`), so apps without it don't raise "can't reach" alarms.
+7. **Opt-in app metrics.** Today an app's own `/metrics` is never collected: tenant pods carry `prometheus.io/scrape` annotations, but the Prometheus install has no scrape config that reads them (it only uses ServiceMonitors and PodMonitors). The project page's traffic, errors and resources come from Envoy and the kubelet instead. Add a PodMonitor for apps that declare metrics (for example in `shipzen.yaml`), so apps without it don't show as down targets.
