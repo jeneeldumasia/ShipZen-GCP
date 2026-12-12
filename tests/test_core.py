@@ -94,6 +94,43 @@ def test_rollback_skips_build(redis_container, postgres_container):
     # Rollback should skip BUILD and immediately go to DEPLOYING
     assert deployment["state"] == "Deploying"
 
+@pytest.mark.parametrize("project_state", ["gone", "deleting"])
+def test_deploy_of_a_deleted_project_is_skipped(redis_container, postgres_container, project_state):
+    """A queued deploy whose project was deleted is acked without cloning or building."""
+    from _component import load
+    worker = load("worker")
+
+    conn = psycopg2.connect(os.environ["DATABASE_URL"])
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO users (id, email, role) VALUES ('user1', 'test@test.com', 'admin') ON CONFLICT DO NOTHING")
+        cur.execute("INSERT INTO projects (id, owner_id, name, namespace) VALUES ('proj9', 'user1', 'p9', 'ns9')")
+        cur.execute("INSERT INTO deployments (deployment_id, project_id, repo_url, port, state) "
+                    "VALUES ('dep9', 'proj9', 'https://github.com/o/r', 80, 'Queued')")
+        if project_state == "gone":
+            cur.execute("DELETE FROM projects WHERE id = 'proj9'")  # cascades to the deployment
+        else:
+            cur.execute("UPDATE projects SET status = 'Terminating', deleted_at = NOW() WHERE id = 'proj9'")
+    conn.close()
+
+    payload = {"deployment_id": "dep9", "repo_url": "https://github.com/o/r", "project_id": "proj9",
+               "image_name": "us-central1-docker.pkg.dev/p/shipzen-builds/app:abc123"}
+    queue = MagicMock()
+    sm = worker.StateMachine()
+    sm._redis = MagicMock()
+
+    with patch.object(worker.subprocess, "run") as run, \
+            patch.object(worker, "get_github_app_token") as token:
+        worker.process_message(queue, sm, "msg-9", payload)
+        run.assert_not_called()
+        token.assert_not_called()
+
+    queue.ack_message.assert_called_once_with("msg-9")
+    queue.add_to_dlq.assert_not_called()
+    if project_state == "deleting":
+        assert sm.get_deployment("dep9")["state"] == "Queued"
+
+
 # --- 3. Webhook Handler ---
 @pytest.mark.asyncio
 async def test_webhook_handler_hmac_rejection(postgres_container):
