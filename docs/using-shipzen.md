@@ -54,7 +54,8 @@ health_check_path: /healthz     # readiness check path
 3. **Deploy** on the project page: enter the repository URL, pick the branch,
    and set the container port and, for a monorepo, the build folder. You'll see
    the build log live. The project stays tied to this repository: deploying a
-   different one needs a new project.
+   different one needs a new project. After the first deploy, the form starts
+   with the last deployment's repository, branch, port and build folder.
 4. When it says **Running**, the URL is on the deployment page. The pattern is
    `<8 chars>-<project>-shipzen.jeneeldumasia.codes`.
 
