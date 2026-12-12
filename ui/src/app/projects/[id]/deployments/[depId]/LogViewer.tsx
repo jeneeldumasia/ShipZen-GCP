@@ -179,6 +179,7 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
 
               <button
                 onClick={handleClose}
+                aria-label="Close logs"
                 className="text-zinc-500 hover:text-white transition-colors"
               >
                 <X size={18} />

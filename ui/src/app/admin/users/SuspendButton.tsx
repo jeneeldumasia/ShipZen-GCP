@@ -56,6 +56,7 @@ export function SuspendButton({ userId, suspended, isAdmin }: { userId: string; 
         onChange={(e) => setReason(e.target.value)}
         maxLength={300}
         placeholder="Reason (optional)"
+        aria-label="Reason for suspending (optional)"
         className="w-40 rounded-lg border border-canvas-border bg-canvas-bg/50 px-2 py-1 text-xs text-text-primary focus:outline-none"
       />
       <button type="button" disabled={busy} onClick={() => apply(true)}

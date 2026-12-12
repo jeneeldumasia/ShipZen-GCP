@@ -136,6 +136,7 @@ export function PlatformControls({ initial }: { initial: PlatformStatus }) {
             maxLength={200}
             disabled={paused}
             placeholder="Reason shown to users (optional)"
+            aria-label="Reason shown to users (optional)"
             className="flex-1 rounded-lg border border-canvas-border bg-canvas-bg/50 px-3 py-1.5 text-sm text-text-primary focus:outline-none focus:border-brand/50 disabled:opacity-60"
           />
           <button

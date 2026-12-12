@@ -87,8 +87,8 @@ export function Members({ projectId }: { projectId: string }) {
         )}
         <form onSubmit={add} className="flex flex-col sm:flex-row gap-2">
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="their@email.com"
-                 className="input flex-1" />
-          <select value={role} onChange={(e) => setRole(e.target.value as "editor" | "viewer")} className="input sm:w-36">
+                 aria-label="Email of the person to add" className="input flex-1" />
+          <select value={role} onChange={(e) => setRole(e.target.value as "editor" | "viewer")} aria-label="Role" className="input sm:w-36">
             <option value="viewer">Viewer</option>
             <option value="editor">Editor</option>
           </select>

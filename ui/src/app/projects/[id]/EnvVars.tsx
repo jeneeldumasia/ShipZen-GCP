@@ -94,8 +94,9 @@ export function EnvVars({ projectId }: { projectId: string }) {
         )}
         <form onSubmit={handleAdd} className="flex items-end gap-4 mb-6">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-text-secondary mb-1">Key</label>
+            <label htmlFor="env-key" className="block text-xs font-medium text-text-secondary mb-1">Key</label>
             <input
+              id="env-key"
               type="text"
               value={newKey}
               onChange={e => setNewKey(e.target.value.toUpperCase())}
@@ -104,8 +105,9 @@ export function EnvVars({ projectId }: { projectId: string }) {
             />
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-text-secondary mb-1">Value</label>
+            <label htmlFor="env-value" className="block text-xs font-medium text-text-secondary mb-1">Value</label>
             <input
+              id="env-value"
               type="password"
               value={newVal}
               onChange={e => setNewVal(e.target.value)}
