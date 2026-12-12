@@ -7,6 +7,7 @@ from psycopg2.extras import DictCursor
 from auth import evict_user_token_cache
 from database import get_connection
 from platform_clients import _aioredis_client, get_redis
+from pushes import start_pending_pushes_once
 
 logger = logging.getLogger('api')
 
@@ -51,6 +52,17 @@ async def outbox_relay():
             continue
         if not moved:
             await asyncio.sleep(1)
+
+async def pending_push_starter():
+    """Deploy pushes that arrived during a deployment once it has finished
+    (pushes.py). Checks every few seconds; the query is cheap when empty."""
+    while True:
+        try:
+            await asyncio.to_thread(start_pending_pushes_once)
+        except Exception as e:
+            logger.error(f"Pending push starter error: {e}")
+        await asyncio.sleep(5)
+
 
 async def cache_eviction_listener():
     """Listen for cross-replica cache eviction events."""

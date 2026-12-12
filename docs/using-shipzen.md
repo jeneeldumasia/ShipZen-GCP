@@ -59,7 +59,10 @@ health_check_path: /healthz     # readiness check path
    `<8 chars>-<project>-shipzen.jeneeldumasia.codes`.
 
 With the ShipZen GitHub App installed on the repository, a push to the project's
-branch deploys automatically (pushes to other branches are ignored).
+branch deploys automatically (pushes to other branches are ignored). A project
+builds one release at a time, so a push that arrives while one is building waits:
+the project page shows it, and it deploys as soon as the current release finishes.
+If several arrive meanwhile, only the newest is deployed.
 
 **Pull-request previews.** With the App installed, opening or updating a pull
 request builds a preview of it at its own URL, which ShipZen comments on the pull

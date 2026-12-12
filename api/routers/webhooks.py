@@ -14,6 +14,7 @@ from audit import log_audit_event
 from database import get_connection
 from crypto_box import decrypt_value
 from helpers import check_deploy_limits, image_uri_for, queue_deployment
+from pushes import handle_push_while_in_flight, insert_push_deployment, last_port
 from ratelimit import limiter
 from validation import valid_branch
 
@@ -95,57 +96,26 @@ async def github_webhook(request: Request, project_id: str):
             status_code=403, detail="Webhook repository does not match project's repository")
     check_deploy_limits(project_id)
 
-    deployment_id = str(uuid.uuid4())
-    queued_at = str(time.time())
-    image_uri = image_uri_for(project_id, deployment_id)
-
     try:
         with get_connection() as conn:
             with conn.cursor(cursor_factory=DictCursor) as cur:
-                # Guard against duplicate webhook deliveries
                 cur.execute(
-                    "SELECT 1 FROM deployments WHERE project_id = %s AND kind = 'production' AND state IN ('Queued', 'Building', 'Deploying', 'Verifying') LIMIT 1;",
-                    (project_id,)
-                )
-                if cur.fetchone():
-                    return JSONResponse(status_code=200, content={"message": "deployment already in-flight, webhook ignored"})
-
-                cur.execute(
-                    "SELECT repo_url, port FROM deployments WHERE project_id = %s ORDER BY updated_at DESC LIMIT 1;",
+                    "SELECT repo_url FROM deployments WHERE project_id = %s ORDER BY updated_at DESC LIMIT 1;",
                     (project_id,)
                 )
                 last_deploy = cur.fetchone()
+                if last_deploy and last_deploy["repo_url"] != repo_url:
+                    raise HTTPException(
+                        status_code=403, detail="Webhook repository does not match project's repository")
 
-                if not last_deploy:
-                    # Fallback for the first deployment
-                    port = 8080
-                else:
-                    if last_deploy["repo_url"] != repo_url:
-                        raise HTTPException(
-                            status_code=403, detail="Webhook repository does not match project's repository")
-                    port = last_deploy["port"]
+                commit = _head_commit(payload)
+                waiting = handle_push_while_in_flight(cur, project_id, repo_url, branch, commit)
+                if waiting:
+                    conn.commit()
+                    return JSONResponse(status_code=202, content={"message": waiting})
 
-                cur.execute(
-                    """
-                    INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state,
-                                             branch, triggered_by, commit_sha, commit_message, commit_author, commit_url,
-                                             build_context)
-                    VALUES (%s, %s, %s, %s, %s, %s, 'Queued', %s, 'push', %s, %s, %s, %s,
-                            (SELECT build_context FROM deployments WHERE project_id = %s AND kind = 'production' AND build_context IS NOT NULL ORDER BY created_at DESC LIMIT 1))
-                    """,
-                    (deployment_id, project_id, repo_url, image_uri, 1, port, branch, *_head_commit(payload), project_id)
-                )
-                # Transactional outbox — atomic with deployment INSERT.
-                outbox_payload = {
-                    "deployment_id": deployment_id,
-                    "project_id":    project_id,
-                    "repo_url":      repo_url,
-                    "branch":        branch,
-                    "image_name":    image_uri,
-                    "queued_at":     queued_at,
-                    "retries":       "0",
-                }
-                queue_deployment(cur, outbox_payload)
+                deployment_id = insert_push_deployment(
+                    cur, project_id, repo_url, branch, last_port(cur, project_id), commit)
             conn.commit()
     except HTTPException:
         raise
@@ -264,56 +234,14 @@ async def github_app_webhook(request: Request):
         try:
             with get_connection() as conn:
                 with conn.cursor() as cur:
-                    # Get the port from the last deployment, default to 8080
-                    cur.execute(
-                        "SELECT port FROM deployments WHERE project_id = %s ORDER BY created_at DESC LIMIT 1;", 
-                        (project_id,)
-                    )
-                    port_row = cur.fetchone()
-                    port = port_row[0] if port_row else 8080
-
-        except Exception as e:
-            logger.error(f"Failed to lookup port for {project_id}: {e}")
-            port = 8080
-
-        deployment_id = str(uuid.uuid4())
-        queued_at = str(time.time())
-        image_uri = image_uri_for(project_id, deployment_id)
-
-        try:
-            with get_connection() as conn:
-                with conn.cursor() as cur:
-                    # Guard against in-flight deployments from concurrent webhook deliveries
-                    cur.execute(
-                        "SELECT 1 FROM deployments WHERE project_id = %s AND kind = 'production' AND state IN ('Queued', 'Building', 'Deploying', 'Verifying') LIMIT 1;",
-                        (project_id,)
-                    )
-                    if cur.fetchone():
-                        logger.info(f"Skipping GitHub App webhook for {project_id}: deployment already in-flight")
+                    commit = _head_commit(payload)
+                    waiting = handle_push_while_in_flight(cur, project_id, matched_repo_url, branch, commit)
+                    if waiting:
+                        conn.commit()
+                        logger.info(f"GitHub App push for {project_id}: {waiting}")
                         continue
-
-                    cur.execute(
-                        """
-                        INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state,
-                                                 branch, triggered_by, commit_sha, commit_message, commit_author, commit_url,
-                                                 build_context)
-                        VALUES (%s, %s, %s, %s, %s, %s, 'Queued', %s, 'push', %s, %s, %s, %s,
-                                (SELECT build_context FROM deployments WHERE project_id = %s AND kind = 'production' AND build_context IS NOT NULL ORDER BY created_at DESC LIMIT 1))
-                        """,
-                        (deployment_id, project_id, matched_repo_url, image_uri, 1, port, branch, *_head_commit(payload),
-                         project_id)
-                    )
-                    # Transactional outbox — atomic with the deployment INSERT.
-                    outbox_payload = {
-                        "deployment_id": deployment_id,
-                        "project_id":    project_id,
-                        "repo_url":      matched_repo_url,
-                        "branch":        branch,
-                        "image_name":    image_uri,
-                        "queued_at":     queued_at,
-                        "retries":       "0",
-                    }
-                    queue_deployment(cur, outbox_payload)
+                    deployment_id = insert_push_deployment(
+                        cur, project_id, matched_repo_url, branch, last_port(cur, project_id), commit)
                 conn.commit()
         except Exception as e:
             logger.error(

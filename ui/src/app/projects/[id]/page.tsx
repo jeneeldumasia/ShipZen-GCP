@@ -106,6 +106,20 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           )}
         </div>
 
+        {project.pending_push && (
+          <div className="flex items-center gap-2 px-6 py-3 text-xs text-text-secondary border-b border-canvas-border bg-brand/5">
+            <Clock size={13} className="shrink-0 text-brand" />
+            <span>
+              A newer push
+              {project.pending_push.commit_sha && (
+                <> (<span className="font-mono">{project.pending_push.commit_sha.slice(0, 7)}</span>
+                {project.pending_push.commit_message && <>: {project.pending_push.commit_message.split("\n")[0]}</>})</>
+              )}{" "}
+              will deploy when the current deployment finishes.
+            </span>
+          </div>
+        )}
+
         {deployments.length === 0 ? (
           <EmptyState
             icon={Rocket}
