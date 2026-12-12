@@ -364,6 +364,7 @@ export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
     case "SET_SCALING": return "changed the size and instances";
     case "ADD_MEMBER": return `added ${str("email") || "a member"}${str("role") ? ` as ${str("role")}` : ""}`;
     case "REMOVE_MEMBER": return `removed ${str("email") || "a member"}`;
+    case "UPDATE_MEMBER_ROLE": return `made ${str("email") || "a member"} ${str("role") ? `an ${str("role")}` : "a different role"}`;
     // Platform changes (admin audit log)
     case "CREATE_INVITATION": return `invited ${invitee(d) || "someone"}${str("role") ? ` as ${str("role")}` : ""}`;
     case "REVOKE_INVITATION": return `revoked the invitation for ${invitee(d) || "someone"}`;
@@ -461,6 +462,8 @@ export const api = {
     members: (id: string) => request<ProjectMember[]>(`/projects/${id}/members`),
     addMember: (id: string, email: string, role: "editor" | "viewer") =>
       request<ProjectMember>(`/projects/${id}/members`, { method: "POST", body: JSON.stringify({ email, role }) }),
+    updateMember: (id: string, userId: string, role: "editor" | "viewer") =>
+      request<ProjectMember>(`/projects/${id}/members/${encodeURIComponent(userId)}`, { method: "PUT", body: JSON.stringify({ role }) }),
     removeMember: (id: string, userId: string) =>
       request<{ message: string }>(`/projects/${id}/members/${encodeURIComponent(userId)}`, { method: "DELETE" }),
     /** What Roll back would return to; 404 (ApiError) when there's nothing. */

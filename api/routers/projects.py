@@ -432,8 +432,12 @@ def add_project_member(
     with get_connection() as conn:
         with conn.cursor(cursor_factory=DictCursor) as cur:
             # Find user by email
+            # Emails come from GitHub with whatever capitals the person used, so match
+            # without case, preferring an exact match if two accounts differ only by case.
+            email = body.email.strip()
             cur.execute(
-                "SELECT id, email FROM users WHERE email = %s;", (body.email,))
+                "SELECT id, email FROM users WHERE lower(email) = lower(%s) "
+                "ORDER BY (email = %s) DESC, created_at ASC LIMIT 1;", (email, email))
             target_user = cur.fetchone()
             if not target_user:
                 raise HTTPException(status_code=404, detail="User not found")
@@ -503,6 +507,54 @@ def remove_project_member(
                 logger.warning(f"Failed to publish cache_evict event: {e}")
 
             return {"message": "Member removed"}
+
+
+class UpdateMemberRequest(BaseModel):
+    role: Literal['editor', 'viewer']
+
+
+@router.put("/projects/{project_id}/members/{target_user_id}", tags=["Members"])
+@limiter.limit("20/minute")
+def update_project_member(
+    request: Request,
+    project_id: str,
+    target_user_id: str,
+    body: UpdateMemberRequest,
+    project: dict = Depends(verify_project_access),
+    current_user: User = Depends(get_current_user)
+):
+    """Change a member between editor and viewer without removing and re-adding them."""
+    assert_project_owner(project_id, current_user, "Only project owners can manage members")
+    with get_connection() as conn:
+        with conn.cursor(cursor_factory=DictCursor) as cur:
+            cur.execute("SELECT pm.role, u.email FROM project_members pm LEFT JOIN users u ON u.id = pm.user_id "
+                        "WHERE pm.project_id = %s AND pm.user_id = %s FOR UPDATE OF pm;",
+                        (project_id, target_user_id))
+            target_member = cur.fetchone()
+            if not target_member:
+                raise HTTPException(status_code=404, detail="Member not found")
+            if target_member['role'] == 'owner':
+                raise HTTPException(status_code=403, detail="The project owner's role can't be changed")
+
+            result = {"user_id": target_user_id, "email": target_member['email'], "role": body.role}
+            if target_member['role'] == body.role:
+                return result
+
+            cur.execute("UPDATE project_members SET role = %s WHERE project_id = %s AND user_id = %s;",
+                        (body.role, project_id, target_user_id))
+            conn.commit()
+            log_audit_event(project_id=project_id, user_id=current_user.user_id, action="UPDATE_MEMBER_ROLE",
+                            resource_type="project", resource_id=project_id,
+                            details={"email": target_member['email'], "from": target_member['role'],
+                                     "role": body.role})
+
+    # The member's cached permissions still carry the old role, so drop them now.
+    evict_user_token_cache(target_user_id)
+    try:
+        _redis_client.publish("shipzen:events:cache_evict", target_user_id)
+    except Exception as e:
+        logger.warning(f"Failed to publish cache_evict event: {e}")
+    return result
 
 
 class AnalyzeRequest(BaseModel):

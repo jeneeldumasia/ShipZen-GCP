@@ -41,6 +41,19 @@ export function Members({ projectId }: { projectId: string }) {
     }
   }
 
+  async function changeRole(userId: string, next: "editor" | "viewer") {
+    setBusy(userId);
+    try {
+      await api.projects.updateMember(projectId, userId, next);
+      toast.success(next === "editor" ? "They can now deploy and change settings" : "They can now only look");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't change their role");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function remove(userId: string) {
     setBusy(userId);
     try {
@@ -73,7 +86,16 @@ export function Members({ projectId }: { projectId: string }) {
               <li key={m.user_id} className="flex items-center justify-between py-2 text-sm">
                 <span className="text-text-primary">{m.email ?? m.user_id}</span>
                 <span className="flex items-center gap-3">
-                  <span className="text-xs uppercase tracking-wide text-text-secondary">{m.role}</span>
+                  {m.role === "owner" ? (
+                    <span className="text-xs uppercase tracking-wide text-text-secondary">{m.role}</span>
+                  ) : (
+                    <select value={m.role} disabled={busy === m.user_id}
+                            onChange={(e) => changeRole(m.user_id, e.target.value as "editor" | "viewer")}
+                            aria-label={`Role for ${m.email ?? m.user_id}`} className="input py-1 text-xs w-28 disabled:opacity-50">
+                      <option value="viewer">Viewer</option>
+                      <option value="editor">Editor</option>
+                    </select>
+                  )}
                   {m.role !== "owner" && (
                     <button onClick={() => remove(m.user_id)} disabled={busy === m.user_id}
                             className="text-text-secondary hover:text-red-500 disabled:opacity-50" aria-label="Remove member">

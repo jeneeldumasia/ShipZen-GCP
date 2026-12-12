@@ -91,7 +91,10 @@ is the release-URL shape: a hyphen as the 9th character.
   stored in Google Secret Manager, never in ShipZen's database, and reach your
   app as normal environment variables on the next deploy or restart.
 - **Members**: project → Members (owners and platform admins). Owners and editors can deploy
-  and change settings; viewers can only look.
+  and change settings; viewers can only look. Add people by the email on their
+  ShipZen account (capitals don't matter), switch a member between editor and
+  viewer with the menu beside their name, and remove them with the bin icon. A
+  change of role takes effect on their next request.
 - **Scaling**: project → Scaling. Pick a size (Small, Medium or Large) and the
   minimum and maximum number of instances; with a maximum above the minimum,
   ShipZen adds instances when CPU use is above 70%. The card shows the hourly
