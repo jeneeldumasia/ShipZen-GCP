@@ -8,8 +8,14 @@ const ACTIVITY_SHOWN = 15;
 /** Who changed what on the project: deploys, rollbacks, variables, settings. */
 export async function Activity({ projectId }: { projectId: string }) {
   let entries: AuditLog[] | null = null;
+  let me: string | undefined;
   try {
-    entries = await api.audit.list(projectId, ACTIVITY_SHOWN);
+    const [list, user] = await Promise.all([
+      api.audit.list(projectId, ACTIVITY_SHOWN),
+      api.users.me().catch(() => null),  // without it, entries just show your email
+    ]);
+    entries = list;
+    me = user?.user_id;
   } catch {
     // The rest of the page is still useful without it.
   }
@@ -29,7 +35,7 @@ export async function Activity({ projectId }: { projectId: string }) {
           {entries.map((e) => (
             <li key={e.id} className="px-6 py-3 flex items-baseline justify-between gap-4 text-sm">
               <span className="min-w-0 truncate">
-                <span className="font-medium text-text-primary">{auditActor(e)}</span>{" "}
+                <span className="font-medium text-text-primary">{auditActor(e, me)}</span>{" "}
                 <span className="text-text-secondary">{describeAudit(e)}</span>
                 {e.resource_type === "deployment" && e.resource_id && (
                   <Link href={`/projects/${projectId}/deployments/${e.resource_id}`}

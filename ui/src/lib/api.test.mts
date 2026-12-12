@@ -114,3 +114,9 @@ test("the Roll back question names the release and says how long it takes", () =
     rollbackQuestion({ deployment_id: "abcdef1234", commit_sha: null, commit_message: null, created_at: null, instant: false }),
     /^Roll back to release abcdef12\? Its image is deployed again without rebuilding/);
 });
+
+test("your own activity reads as You", () => {
+  assert.equal(auditActor({ user_id: "u1", user_email: "a@example.com" }, "u1"), "You");
+  assert.equal(auditActor({ user_id: "u2", user_email: "b@example.com" }, "u1"), "b@example.com");
+  assert.equal(auditActor({ user_id: "github-app", user_email: null }, "github-app"), "GitHub");
+});

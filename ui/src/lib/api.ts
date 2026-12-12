@@ -302,8 +302,9 @@ export interface AuditLog {
 }
 
 /** Who did it, as a person reads it: automated actors by what they are. */
-export function auditActor(e: Pick<AuditLog, "user_id" | "user_email">): string {
+export function auditActor(e: Pick<AuditLog, "user_id" | "user_email">, myUserId?: string): string {
   if (e.user_id === "webhook" || e.user_id === "github-app") return "GitHub";
+  if (myUserId && e.user_id === myUserId) return "You";
   return e.user_email || "A teammate";
 }
 
