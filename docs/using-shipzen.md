@@ -98,6 +98,7 @@ is the release-URL shape: a hyphen as the 9th character.
 | Restart after changing env vars | **Restart** |
 | Stop a build | **Cancel** |
 | Read a finished build's output | **View build log** on the deployment page |
+| See who deployed, rolled back or changed a variable | **Activity** on the project page |
 | See logs, traffic, errors, crashes | Grafana → **ShipZen — Your app**, then pick your project |
 
 Keyboard shortcuts (when no text field has focus): **Ctrl/⌘ K** opens the command

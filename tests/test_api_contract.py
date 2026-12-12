@@ -1526,3 +1526,16 @@ def test_the_project_list_shows_the_state_of_each_projects_newest_deployment(env
         assert listed[pid]["latest_deployment_state"] == "Failed", role
         assert listed[pid]["latest_deployment_at"], role
         assert listed[quiet]["latest_deployment_state"] is None, role
+
+
+def test_project_activity_says_who_did_what_newest_first(env):
+    pid = _make_project(env)
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "PORT_NAME", "value": "x"}).status_code == 200
+    _sql("INSERT INTO audit_logs (project_id, user_id, action, resource_type, resource_id, details) "
+         "VALUES (%s, 'webhook', 'WEBHOOK_DEPLOY', 'deployment', 'd1', '{}')", (pid,))
+    env.as_user("viewer")
+    entries = env.client.get(f"/projects/{pid}/audit", params={"limit": 3}).json()
+    assert [(e["action"], e["user_email"]) for e in entries] == [
+        ("WEBHOOK_DEPLOY", None), ("UPDATE_ENV", "editor@example.com"), ("CREATE", "owner@example.com")]
+    assert entries[1]["details"] == {"key": "PORT_NAME"}  # the name, never the value
