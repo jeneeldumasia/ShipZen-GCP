@@ -298,7 +298,7 @@ def _handle_pull_request(payload: dict) -> dict:
 
     with get_connection() as conn:
         with conn.cursor(cursor_factory=DictCursor) as cur:
-            cur.execute("SELECT id, repo_url FROM projects WHERE github_repo_id = %s "
+            cur.execute("SELECT id, repo_url, github_repo_full_name FROM projects WHERE github_repo_id = %s "
                         "AND deleted_at IS NULL AND status = 'Ready';", (int(base_repo["id"]),))
             projects = cur.fetchall()
             if not projects:
@@ -333,6 +333,8 @@ def _handle_pull_request(payload: dict) -> dict:
         title = (pr.get("title") or "")[:500] or None
         author = ((pr.get("user") or {}).get("login") or "")[:255] or None
         pr_url = pr.get("html_url") if str(pr.get("html_url") or "").startswith("https://github.com/") else None
+        # Projects created in the UI were bound by repository id without a stored URL.
+        repo_url = project["repo_url"] or f"https://github.com/{project['github_repo_full_name']}"
         try:
             with get_connection() as conn:
                 with conn.cursor() as cur:
@@ -362,11 +364,11 @@ def _handle_pull_request(payload: dict) -> dict:
                         VALUES (%s, %s, %s, %s, 1, %s, 'Queued', %s, 'preview', %s, %s, %s, %s, 'preview', %s,
                                 (SELECT build_context FROM deployments WHERE project_id = %s AND kind = 'production' AND build_context IS NOT NULL ORDER BY created_at DESC LIMIT 1))
                         """,
-                        (deployment_id, project_id, project["repo_url"], image_uri, port, ref,
+                        (deployment_id, project_id, repo_url, image_uri, port, ref,
                          sha, title, author, pr_url, number, project_id))
                     queue_deployment(cur, {
                         "deployment_id": deployment_id, "project_id": project_id,
-                        "repo_url": project["repo_url"], "branch": ref, "image_name": image_uri,
+                        "repo_url": repo_url, "branch": ref, "image_name": image_uri,
                         "queued_at": str(time.time()), "retries": "0",
                     })
                 conn.commit()

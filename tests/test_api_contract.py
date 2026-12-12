@@ -1264,6 +1264,24 @@ def _pr_event(env, monkeypatch, action="opened", number=7, head_repo_id=1, sha="
         "X-GitHub-Event": "pull_request", "x-hub-signature-256": _signed("app-secret", body)})
 
 
+def test_a_bound_project_without_a_stored_url_still_gets_previews(env, monkeypatch):
+    pid = _make_project(env)
+    _sql("UPDATE projects SET repo_url = NULL WHERE id = %s", (pid,))  # as the UI creates them
+    r = _pr_event(env, monkeypatch)
+    assert r.status_code == 200 and len(r.json()["deployment_ids"]) == 1
+    assert _sql("SELECT repo_url FROM deployments WHERE project_id = %s", (pid,)) == [("https://github.com/o/r",)]
+
+
+def test_migration_0019_fills_in_the_url_of_bound_projects(env):
+    pid = _make_project(env)
+    env.as_user("owner")
+    loose = env.client.post("/projects", json={"name": "Loose", "namespace": "loose-ns"}).json()["id"]
+    _sql("UPDATE projects SET repo_url = NULL WHERE id = %s", (pid,))
+    _sql((ROOT / "api" / "migrations" / "0019_project_repo_url.sql").read_text())
+    assert _sql("SELECT repo_url FROM projects WHERE id = %s", (pid,)) == [("https://github.com/o/r",)]
+    assert _sql("SELECT repo_url FROM projects WHERE id = %s", (loose,)) == [(None,)]  # never deployed: unbound
+
+
 def test_pull_request_gets_a_preview_deployment(env, monkeypatch):
     pid = _make_project(env)
     assert _sql("SELECT github_repo_id FROM projects WHERE id = %s", (pid,)) == [(1,)]
