@@ -856,6 +856,17 @@ def test_editors_choose_the_auto_deploy_branch(env):
     assert [e[0] for e in entries] == [{"branch": "release/2.0", "from": "main"}]
 
 
+def test_switching_branch_drops_a_saved_push_from_the_old_one(env):
+    pid = _make_project(env)
+    _sql("INSERT INTO pending_pushes (project_id, repo_url, branch, commit_sha) "
+         "VALUES (%s, 'https://github.com/o/r.git', 'main', %s)", (pid, "e" * 40))
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/branch", json={"branch": "main"}).status_code == 200
+    assert _sql("SELECT count(*) FROM pending_pushes WHERE project_id = %s", (pid,)) == [(1,)]
+    assert env.client.put(f"/projects/{pid}/branch", json={"branch": "dev"}).status_code == 200
+    assert _sql("SELECT count(*) FROM pending_pushes WHERE project_id = %s", (pid,)) == [(0,)]
+
+
 def test_project_webhook_deploys_after_a_manual_deploy_without_dot_git(env):
     """The UI deploys https://github.com/o/r; GitHub's push says https://github.com/o/r.git."""
     pid = _make_project(env)
