@@ -220,6 +220,7 @@ PROBLEM_TEXT = {
     "GatewayDown": "Websites are unreachable (gateway down)",
     "DeployQueueDown": "The deploy queue is down",
     "DatabaseUnreachable": "The database cannot be reached",
+    "ProjectsNotReconciling": "Some apps' changes are not being applied",
     "AppOffline": "An app is offline",
     "AppKeepsCrashing": "An app keeps crashing",
     "AppErrorsHigh": "An app is returning many errors",

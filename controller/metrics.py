@@ -34,6 +34,12 @@ shipzen_database_up = Gauge(
 )
 
 
+shipzen_projects_failing = Gauge(
+    'shipzen_projects_failing',
+    'Projects whose reconcile has failed 3+ times in a row (now retried with backoff)'
+)
+
+
 def start_metrics_server(port: int = 9090):
     # Fix: was 8080, which collides with the controller's own app port.
     # Metrics now bind on 9090.
