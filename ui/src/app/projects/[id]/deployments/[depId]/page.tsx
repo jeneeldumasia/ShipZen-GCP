@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
 import type { Metadata } from "next";
-import { canWrite, isNotFound, k8sSlug } from "@/lib/api";
+import { api, canWrite, isNotFound, k8sSlug } from "@/lib/api";
 import { getDeployment, getProject } from "@/lib/cached";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
@@ -10,6 +10,7 @@ import { RestartAppButton } from "./RestartAppButton";
 import { CancelDeployButton } from "./CancelDeployButton";
 import { ProgressBar } from "./ProgressBar";
 import { LiveLogPanel } from "./LiveLogPanel";
+import { LogViewer } from "./LogViewer";
 import { CopyErrorButton } from "./CopyErrorButton";
 import { RuntimeLogs } from "./RuntimeLogs";
 import { AppMetrics } from "./AppMetrics";
@@ -84,6 +85,10 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
   // the link for names with capitals, spaces or dots).
   const appUrl = appDomain ? `https://${shortId}-${k8sSlug(project.name)}-${appDomain}` : `http://localhost:${deployment.port}`;
   const writable = canWrite(project.my_role);
+  // The stored log of the newest build, once the build is over (rollbacks have none).
+  const lastBuild = isActive
+    ? undefined
+    : (await api.builds.list(params.id, params.depId).catch(() => []))[0];
 
   return (
     <div className="w-full animate-fade-in relative">
@@ -139,6 +144,17 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
               {n.suggestion && <div className="text-text-secondary mt-1">Fix: {n.suggestion}</div>}
             </div>
           ))}
+        </div>
+      )}
+
+      {lastBuild && (
+        <div className="max-w-2xl mx-auto mt-6 flex justify-center">
+          <LogViewer
+            projectId={params.id}
+            deploymentId={params.depId}
+            buildId={lastBuild.build_id}
+            deploymentState={deployment.state}
+          />
         </div>
       )}
 
