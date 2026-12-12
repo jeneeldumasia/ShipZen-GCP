@@ -1568,3 +1568,27 @@ def test_an_earlier_release_on_standby_is_not_counted_as_running(env):
     env.as_user("viewer")
     counts = env.client.get(f"/projects/{pid}").json()["deployment_counts"]
     assert counts["total"] == 2 and counts["running"] == 1
+
+
+def test_the_admin_summary_counts_the_whole_platform(env):
+    pid = _make_project(env)
+    for i in range(60):
+        _sql("INSERT INTO deployments (deployment_id, project_id, repo_url, port, state, replicas) "
+             "VALUES (%s, %s, 'https://github.com/o/r', 8080, %s, %s)",
+             (f"dep-{i:02d}", pid, "Running" if i < 2 else "Failed", 1 if i == 0 else 0))
+    env.as_user("owner")
+    assert env.client.get("/admin/summary").status_code == 403
+    env.as_user("admin")
+    summary = env.client.get("/admin/summary").json()
+    users = _sql("SELECT COUNT(*) FROM users")[0][0]
+    assert summary == {"projects": 1, "deployments": 60, "running": 1, "users": users}
+
+
+def test_the_project_list_pages_with_offset(env):
+    for i in range(3):
+        _make_project(env, f"proj-{i}", f"proj-{i}-ns")
+    env.as_user("owner")
+    first = env.client.get("/projects?limit=2&offset=0").json()
+    second = env.client.get("/projects?limit=2&offset=2").json()
+    assert len(first) == 2 and len(second) == 1
+    assert not {p["id"] for p in first} & {p["id"] for p in second}

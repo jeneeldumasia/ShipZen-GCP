@@ -1,18 +1,21 @@
 import Link from "next/link";
 import { Plus, FolderGit2, Clock } from "lucide-react";
-import { api, projectHeadline, Project } from "@/lib/api";
+import { api, pageNumber, projectHeadline, Project, PROJECTS_PAGE_SIZE } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { LocalTime } from "@/components/LocalTime";
+import { PageLinks } from "@/components/PageLinks";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Projects" };
 
-export default async function ProjectsPage() {
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const page = pageNumber((await searchParams).page);
   // No catch: if the API can't be reached, the error page (with Try again)
   // shows instead of "no projects", which read as if they had been deleted.
-  const projects: Project[] = await api.projects.list();
+  const projects: Project[] = await api.projects.list((page - 1) * PROJECTS_PAGE_SIZE);
+  const pager = <PageLinks basePath="/projects" page={page} hasMore={projects.length === PROJECTS_PAGE_SIZE} noun="projects" />;
 
   return (
     <div>
@@ -27,7 +30,11 @@ export default async function ProjectsPage() {
         }
       />
 
-      {projects.length === 0 ? (
+      {projects.length === 0 && page > 1 ? (
+        <div className="card p-6 mt-6 text-sm text-text-secondary">
+          No more projects. {pager}
+        </div>
+      ) : projects.length === 0 ? (
         <div className="card overflow-hidden mt-6">
           <EmptyState
             icon={FolderGit2}
@@ -73,6 +80,7 @@ export default async function ProjectsPage() {
           ))}
         </div>
       )}
+      {projects.length > 0 && pager}
     </div>
   );
 }
