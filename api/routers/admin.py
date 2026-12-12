@@ -1,6 +1,7 @@
 """The signed-in user, and platform admin endpoints."""
 import datetime
 import logging
+import os
 import re
 import uuid
 from typing import Optional
@@ -336,6 +337,12 @@ def restart_system(request: Request, current_user: User = Depends(get_current_us
     return {"status": "restarting"}
 
 
+# The database's disk, for the admin dashboard's storage bar. Cloud SQL gets
+# 10 GB when Terraform sets no size (terraform/postgres.tf), and grows it on its
+# own; the dashboard used to assume 100 GB, so it always looked nearly empty.
+DB_DISK_GB = float(os.getenv("DB_DISK_GB", "10"))
+
+
 @router.get("/admin/metrics", tags=["Admin"])
 @limiter.limit("30/minute")
 def admin_metrics(request: Request, current_user: User = Depends(get_current_user)):
@@ -345,7 +352,7 @@ def admin_metrics(request: Request, current_user: User = Depends(get_current_use
         
     metrics = {
         "nodes": {"total": 0, "active": 0, "cpu_usage_pct": 0},
-        "db": {"storage_pct": 0, "text": "0% (0GB/100GB)"},
+        "db": {"storage_pct": 0, "text": "Unavailable"},
         "redis": {"hit_rate_pct": 0},
         "argocd": {"status": "Unknown"}
     }
@@ -397,8 +404,8 @@ def admin_metrics(request: Request, current_user: User = Depends(get_current_use
                 cur.execute("SELECT pg_database_size(current_database());")
                 size_bytes = cur.fetchone()[0]
                 size_gb = size_bytes / (1024**3)
-                metrics["db"]["storage_pct"] = int((size_gb / 100.0) * 100) if size_gb < 100 else 100
-                metrics["db"]["text"] = f"{size_gb:.1f}GB / 100GB"
+                metrics["db"]["storage_pct"] = min(100, int(size_gb / DB_DISK_GB * 100))
+                metrics["db"]["text"] = f"{size_gb:.1f} GB of {DB_DISK_GB:g} GB"
     except Exception as e:
         logger.warning(f"Failed to fetch DB size: {e}")
 

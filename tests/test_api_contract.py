@@ -1093,3 +1093,43 @@ def test_deploy_rejects_bad_branch_names(env):
     for bad in ("-x", "a..b", "a b"):
         r = env.client.post(f"/projects/{pid}/deployments", json={"repo_url": "https://github.com/o/r", "branch": bad})
         assert r.status_code == 422, bad
+
+
+def test_admin_metrics_reads_nodes_database_and_argocd(env):
+    def node(name, cpu, ready="True"):
+        return SimpleNamespace(metadata=SimpleNamespace(name=name),
+                               status=SimpleNamespace(allocatable={"cpu": cpu},
+                                                      conditions=[SimpleNamespace(type="Ready", status=ready)]))
+    core = MagicMock()
+    core.list_node.return_value.items = [node("a", "2"), node("b", "1500m")]
+    custom = MagicMock()
+    custom.list_cluster_custom_object.return_value = {"items": [
+        {"metadata": {"name": "a"}, "usage": {"cpu": "700000000n"}},   # 700m
+        {"metadata": {"name": "b"}, "usage": {"cpu": "175m"}},
+    ]}
+    custom.list_namespaced_custom_object.return_value = {"items": [
+        {"metadata": {"name": "other"}, "status": {"sync": {"status": "OutOfSync"}}},
+        {"metadata": {"name": "shipzen-platform"}, "status": {"sync": {"status": "Synced"}}},
+    ]}
+    env.stubs.set("k8s_client", SimpleNamespace(CoreV1Api=lambda: core, CustomObjectsApi=lambda: custom))
+    redis_stub = MagicMock()
+    redis_stub.info.return_value = {"keyspace_hits": 90, "keyspace_misses": 10}
+    env.stubs.set("get_redis", lambda: redis_stub)
+
+    env.as_user("owner")
+    assert env.client.get("/admin/metrics").status_code == 403
+    env.as_user("admin")
+    m = env.client.get("/admin/metrics").json()
+    assert m["nodes"] == {"total": 2, "active": 2, "cpu_usage_pct": 25}  # 875m of 3500m
+    assert m["redis"] == {"hit_rate_pct": 90}
+    assert m["argocd"] == {"status": "Synced"}
+    # A test database is a few MB of the 10 GB default disk.
+    assert m["db"]["text"].endswith(" GB of 10 GB") and m["db"]["storage_pct"] == 0
+
+    # Nothing reachable: honest "Unknown"/"Unavailable", not made-up numbers.
+    def down():
+        raise RuntimeError("no cluster")
+    env.stubs.set("k8s_client", SimpleNamespace(CoreV1Api=down, CustomObjectsApi=down))
+    env.stubs.set("get_connection", down)
+    m = env.client.get("/admin/metrics").json()
+    assert m["argocd"] == {"status": "Unknown"} and m["db"]["text"] == "Unavailable"
