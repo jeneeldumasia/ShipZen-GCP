@@ -2,24 +2,16 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { api, Project } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Greeting } from "./Greeting";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard" };
 
-async function getProjects(): Promise<Project[]> {
-  try { return await api.projects.list(); }
-  catch { return []; }
-}
-
 export default async function DashboardPage() {
-  const projects = await getProjects();
+  // No catch: if the API can't be reached, the error page (with Try again)
+  // shows instead of "no projects", which read as if they had been deleted.
+  const projects: Project[] = await api.projects.list();
   
-  // Intelligent greeting based on time
-  const hour = new Date().getHours();
-  let greeting = "Good evening";
-  if (hour < 12) greeting = "Good morning";
-  else if (hour < 18) greeting = "Good afternoon";
-
   const allReady = projects.every(p => p.status === "Ready");
   const notReadyCount = projects.filter(p => p.status !== "Ready").length;
   
@@ -40,7 +32,7 @@ export default async function DashboardPage() {
       {/* Intelligent Greeting */}
       <div className="w-full max-w-4xl flex items-center justify-between mb-24">
         <div className="text-left">
-          <h1 className="text-5xl font-display font-bold text-text-primary tracking-tighter mb-4">{greeting}.</h1>
+          <h1 className="text-5xl font-display font-bold text-text-primary tracking-tighter mb-4"><Greeting /></h1>
           <p className="text-lg text-text-secondary font-serif italic tracking-wide">{systemStatus}</p>
         </div>
         {projects.length > 0 && (
