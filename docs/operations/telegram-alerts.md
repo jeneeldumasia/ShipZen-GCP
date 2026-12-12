@@ -12,6 +12,9 @@ ShipZen sends its alerts to one Telegram chat:
 It's free and takes about 5 minutes. Until it's set up, nothing breaks: alerts
 are simply dropped, and failures are only visible in GitHub Actions.
 
+The platform alerts can also come by email, as a second channel in case
+Telegram is down: see [Also get alerts by email](#also-get-alerts-by-email).
+
 ## 1. Create a bot
 
 1. In Telegram, open **@BotFather** (blue check mark) and send `/newbot`.
@@ -81,15 +84,39 @@ restart. Every later **Deploy Platform Infra** keeps them (it never overwrites
   shows `Telegram answered 200` for each message sent, or
   `Telegram not configured` if the secret is still empty.
 
+## Also get alerts by email
+
+Optional and free. It uses the same Resend account
+as the deploy emails.
+
+1. Set up deploy emails first if you haven't: a `RESEND_API_KEY` repository
+   secret, and **Set Up Email** run once for the DNS records.
+2. Add a repository secret `ALERT_EMAIL` with the address to send alerts to
+   (several are fine, separated by commas).
+3. Run **Deploy Secrets to GKE**. Its summary says `Alert emails: on`.
+
+Each platform alert then also arrives by email, with the same words as the
+Telegram message and its first line as the subject. Teardown alerts from GitHub
+Actions stay Telegram only. `kubectl logs -n observability deploy/alert-relay`
+shows `Resend answered 200` for each email sent.
+
+If one channel fails, the alert still counts as delivered when the other one
+got it, so you don't get it twice. Alertmanager retries only when neither did.
+
 ## Change or stop alerts
 
 - **New chat or token:** update the repository secrets and run **Deploy Secrets
   to GKE** again.
-- **Stop all alerts:** store empty values:
+- **Stop all alerts:** delete the `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and
+  `ALERT_EMAIL` repository secrets and store empty values (this keeps the
+  Resend key, so deploy emails keep working):
   ```bash
-  echo -n '{"bot_token": "", "chat_id": ""}' | bash scripts/put-secret.sh shipzen-telegram
+  gcloud secrets versions access latest --secret shipzen-telegram \
+    | jq -c '.bot_token = "" | .chat_id = "" | .alert_email = ""' \
+    | bash scripts/put-secret.sh shipzen-telegram
   ```
-  and delete the two repository secrets.
+- **Stop only the alert emails:** delete the `ALERT_EMAIL` repository secret and
+  rerun **Deploy Secrets to GKE**.
 - **Token leaked:** in @BotFather send `/revoke`, pick the bot, then update
   `TELEGRAM_BOT_TOKEN` and rerun **Deploy Secrets to GKE**.
 
@@ -106,7 +133,8 @@ users. If they exist, these are no longer used:
 
 ## How it fits together
 
-- Relay code: `infra/system/alert-relay/relay.py`.
+- Relay code: `infra/system/alert-relay/relay.py` (tests:
+  `tests/test_alert_relay.py`).
 - Relay deployment and its ExternalSecret: `infra/system/alert-relay.yaml`.
 - Alertmanager routing (`warning`, `high` and `critical` go to the `telegram`
   receiver): `terraform/monitoring.tf`.
