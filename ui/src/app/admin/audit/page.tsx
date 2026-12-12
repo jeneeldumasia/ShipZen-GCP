@@ -1,10 +1,25 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { Zap, Clock } from "lucide-react";
-import { api } from "@/lib/api";
+import Link from "next/link";
+import { api, auditActor, describeAudit, type AuditLog } from "@/lib/api";
 import { LocalTime } from "@/components/LocalTime";
 
 export const metadata = { title: "Audit log" };
+
+/** What an entry was about, in words: the project, the user, or the platform. */
+function subject(log: AuditLog) {
+  if (log.project_id) {
+    return (
+      <Link href={`/projects/${log.project_id}`} className="text-brand hover:underline">
+        {log.project_name ?? log.project_id.slice(0, 8)}
+      </Link>
+    );
+  }
+  if (log.resource_type === "user") return <span className="text-text-primary">{log.target_email ?? "a user"}</span>;
+  if (log.resource_type === "invitation") return <span>invitations</span>;
+  return <span>platform</span>;
+}
 
 export default async function AdminAuditPage() {
   const session = await auth();
@@ -28,10 +43,10 @@ export default async function AdminAuditPage() {
         <table className="w-full text-left text-sm text-text-secondary">
           <thead className="bg-canvas-border/50 text-xs uppercase font-semibold text-text-primary">
             <tr>
-              <th className="px-6 py-4">Timestamp</th>
-              <th className="px-6 py-4">User</th>
-              <th className="px-6 py-4">Action</th>
-              <th className="px-6 py-4">Resource</th>
+              <th className="px-6 py-4">When</th>
+              <th className="px-6 py-4">Who</th>
+              <th className="px-6 py-4">What</th>
+              <th className="px-6 py-4">Where</th>
               <th className="px-6 py-4">Details</th>
             </tr>
           </thead>
@@ -44,15 +59,9 @@ export default async function AdminAuditPage() {
                     <LocalTime iso={log.timestamp} />
                   </div>
                 </td>
-                <td className="px-6 py-4 font-mono text-xs">{log.user_id}</td>
-                <td className="px-6 py-4">
-                  <span className="px-2 py-1 bg-canvas-border rounded-md text-xs font-semibold text-text-primary">
-                    {log.action}
-                  </span>
-                </td>
-                <td className="px-6 py-4 text-xs">
-                  <span className="text-brand/80">{log.resource_type}</span>: <span className="font-mono text-text-primary">{log.resource_id}</span>
-                </td>
+                <td className="px-6 py-4 text-xs text-text-primary" title={log.user_id}>{auditActor(log)}</td>
+                <td className="px-6 py-4 text-text-primary" title={log.action}>{describeAudit(log)}</td>
+                <td className="px-6 py-4 text-xs">{subject(log)}</td>
                 <td className="px-6 py-4 font-mono text-xs max-w-xs truncate" title={JSON.stringify(log.details)}>
                   {JSON.stringify(log.details)}
                 </td>

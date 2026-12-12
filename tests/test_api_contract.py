@@ -1285,6 +1285,19 @@ def test_admin_restart_is_audited(env):
     assert _sql("SELECT action FROM audit_logs WHERE action = 'SYSTEM_RESTART'") == [("SYSTEM_RESTART",)]
 
 
+def test_the_admin_audit_log_names_people_and_projects(env):
+    pid = _make_project(env)
+    env.as_user("admin")
+    assert env.client.put("/admin/users/owner/suspension", json={"suspended": True}).status_code == 200
+    rows = env.client.get("/admin/audit-logs").json()
+    suspend = next(r for r in rows if r["action"] == "SUSPEND_USER")
+    assert (suspend["user_email"], suspend["target_email"], suspend["project_name"]) == (
+        "admin@example.com", "owner@example.com", None)
+    create = next(r for r in rows if r["action"] == "CREATE")
+    assert (create["user_email"], create["project_name"], create["target_email"]) == (
+        "owner@example.com", _sql("SELECT name FROM projects WHERE id = %s", (pid,))[0][0], None)
+
+
 def test_deploy_rejects_bad_branch_names(env):
     pid = _make_project(env)
     env.as_user("editor")

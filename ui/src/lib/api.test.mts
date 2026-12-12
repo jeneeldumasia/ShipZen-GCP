@@ -134,3 +134,13 @@ test("a failed call reads as a sentence, whatever the API sent", () => {
   assert.equal(apiErrorMessage(500, null), "HTTP 500");
   assert.equal(apiErrorMessage(400, { message: "bad" }), "bad");
 });
+
+test("platform changes in the admin audit log read as sentences", () => {
+  assert.equal(describeAudit({ action: "CREATE_INVITATION", details: { github_login: "octo", role: "user" } }),
+    "invited @octo as user");
+  assert.equal(describeAudit({ action: "REVOKE_INVITATION", details: { email: "a@example.com" } }),
+    "revoked the invitation for a@example.com");
+  assert.equal(describeAudit({ action: "UPDATE_ROLE", details: { new_role: "admin" } }), "changed a user's role to admin");
+  assert.equal(describeAudit({ action: "PAUSE_DEPLOYS", details: {} }), "paused all deploys");
+  assert.equal(describeAudit({ action: "SOMETHING_NEW", details: {} }), "something new");
+});

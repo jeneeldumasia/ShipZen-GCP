@@ -247,8 +247,19 @@ def list_global_audit_logs(request: Request, limit: int = Query(50, le=200), cur
     try:
         with get_connection() as conn:
             with conn.cursor(cursor_factory=DictCursor) as cur:
+                # Names next to the ids, so the page can say who did what to
+                # whom: the actor's email, the project's name, and for a change
+                # to a user (role, suspension) that user's email.
                 cur.execute(
-                    "SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT %s;",
+                    """
+                    SELECT a.*, u.email AS user_email, p.name AS project_name,
+                           t.email AS target_email
+                    FROM audit_logs a
+                    LEFT JOIN users u ON u.id = a.user_id
+                    LEFT JOIN projects p ON p.id = a.project_id
+                    LEFT JOIN users t ON a.resource_type = 'user' AND t.id = a.resource_id
+                    ORDER BY a.timestamp DESC, a.id DESC LIMIT %s;
+                    """,
                     (limit,)
                 )
                 return [_serialize(dict(r)) for r in cur.fetchall()]
