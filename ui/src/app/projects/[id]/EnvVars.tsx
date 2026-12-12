@@ -130,7 +130,7 @@ export function EnvVars({ projectId }: { projectId: string }) {
         ) : keys.length === 0 ? (
           <div className="text-sm text-text-secondary">No environment variables set.</div>
         ) : (
-          <div className="border border-canvas-border rounded-lg overflow-hidden">
+          <div className="border border-canvas-border rounded-lg overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-black/5 dark:bg-white/5">
                 <tr>
@@ -147,8 +147,9 @@ export function EnvVars({ projectId }: { projectId: string }) {
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => setDeletingKey(k)}
-                        className="text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="text-red-500 hover:text-red-600 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
                         title="Delete"
+                        aria-label={`Delete ${k}`}
                       >
                         <Trash2 size={14} />
                       </button>

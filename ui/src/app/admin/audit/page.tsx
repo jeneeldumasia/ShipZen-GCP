@@ -39,7 +39,7 @@ export default async function AdminAuditPage() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-canvas-border bg-canvas-bg/40 overflow-hidden backdrop-blur-xl shadow-2xl">
+      <div className="rounded-xl border border-canvas-border bg-canvas-bg/40 overflow-x-auto backdrop-blur-xl shadow-2xl">
         <table className="w-full text-left text-sm text-text-secondary">
           <thead className="bg-canvas-border/50 text-xs uppercase font-semibold text-text-primary">
             <tr>

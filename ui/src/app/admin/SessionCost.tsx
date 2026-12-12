@@ -85,7 +85,8 @@ export function SessionCost() {
             <span>Hard cap in {hm(cost.teardown.hours_to_hard_cap)}</span>
           </div>
 
-          <table className="w-full text-xs mt-6">
+          <div className="overflow-x-auto mt-6">
+          <table className="w-full text-xs">
             <thead className="text-text-secondary text-left">
               <tr>
                 <th className="py-1 font-medium">Node pool</th>
@@ -108,6 +109,7 @@ export function SessionCost() {
               ))}
             </tbody>
           </table>
+          </div>
           <p className="text-xs text-text-secondary mt-3">
             On-demand list prices; Spot nodes are billed less, so this is an upper bound. Excludes Cloud SQL,
             load balancer and storage.

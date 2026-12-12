@@ -187,6 +187,7 @@ export default async function ProjectPage({ params, searchParams }: {
             ) : undefined}
           />
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-canvas-border bg-black/5 dark:bg-white/5">
@@ -236,7 +237,7 @@ export default async function ProjectPage({ params, searchParams }: {
                   <td className="px-6 py-4 text-right">
                     <Link
                       href={`/projects/${project.id}/deployments/${d.deployment_id}`}
-                      className="text-xs font-medium text-brand hover:text-brand-hover opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="text-xs font-medium text-brand hover:text-brand-hover opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
                     >
                       View →
                     </Link>
@@ -245,6 +246,7 @@ export default async function ProjectPage({ params, searchParams }: {
               ))}
             </tbody>
           </table>
+          </div>
         )}
 
         {(before || olderHref) && (
