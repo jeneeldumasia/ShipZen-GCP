@@ -351,6 +351,21 @@ def _publish_lines(r, deployment_id: str, lines: list) -> None:
         pass
 
 
+# How often a running build checks whether its deployment was cancelled.
+CANCEL_CHECK_SECONDS = 10
+
+
+def _was_cancelled(state_machine: StateMachine, deployment_id: str) -> bool:
+    """True once the deployment is Failed while its build runs: the user pressed
+    Cancel (or the controller gave up on it). Never raises."""
+    try:
+        deployment = state_machine.get_deployment(deployment_id)
+        return bool(deployment) and deployment.get("state") == DeploymentState.FAILED
+    except Exception as e:
+        logger.warning(f"Could not check whether {deployment_id} was cancelled: {e}")
+        return False
+
+
 def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machine: StateMachine, builder_type: str = "unknown", project_id: str = "unknown", queue: QueueClient = None, message_id: str = None, trace_id: str = "unknown", allow_retry: bool = False):
     """Monitors the Kubernetes Job, streams logs to Redis, and finalizes the deployment.
 
@@ -393,6 +408,8 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
         # pod's default container returned nothing while the git-clone / Nixpacks
         # init containers ran, so the UI showed no logs for the first minutes.
         job_succeeded = False
+        cancelled = False
+        last_cancel_check = 0.0
         containers = _build_containers(pod_name)
         sent = {c: 0 for c in containers}   # characters already published, per container
         timeout = time.time() + 3600  # 1 hour hard cap
@@ -405,6 +422,14 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
                     heading = [f"── {c} ──"] if sent[c] == 0 and len(containers) > 1 else []
                     _publish_lines(r, deployment_id, heading + raw_log[sent[c]:].splitlines())
                     sent[c] = len(raw_log)
+
+            # --- stop if the user cancelled (the API can't delete build Jobs) ---
+            if time.time() - last_cancel_check >= CANCEL_CHECK_SECONDS:
+                last_cancel_check = time.time()
+                if _was_cancelled(state_machine, deployment_id):
+                    logger.info(f"Deployment {deployment_id} was cancelled; stopping build {job_name}")
+                    cancelled = True
+                    break
 
             # --- check job terminal state ---
             try:
@@ -453,6 +478,12 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
         build_duration = time.time() - build_start_time
         shipzen_build_duration_seconds.labels(
             project_id=project_id, builder_type=builder_type).observe(build_duration)
+
+        if cancelled:
+            # The build log is kept; the Job is deleted below. The deployment
+            # already says "Cancelled by user".
+            record_build(deployment_id, gcs_log_key, "Failed")
+            return None
 
         if job_succeeded:
             logger.info(

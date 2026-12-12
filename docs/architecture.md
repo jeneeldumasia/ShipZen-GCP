@@ -111,7 +111,10 @@ objects and GitOps file. Previews are never part of this.
 
 **Restart** rolls the Deployment's pods. **Cancel** stops a queued or building
 deployment. Cancelled (Failed) is final for the worker: a queued message for it
-is dropped, and a build that finishes or breaks after the cancel leaves it as it is.
+is dropped, a running build notices within about 10 seconds and deletes its Job,
+and a build that ends after the cancel leaves it as it is. The controller only
+marks a release Running or Failed from the state its sweep read, so a cancel
+mid-sweep also holds.
 
 ## Data
 
