@@ -58,6 +58,7 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
     };
 
     ws.onmessage = (e) => {
+      if (e.data === "ping") return; // keepalive, not build output
       const line = e.data.replace(ANSI_RE, "");
       setLines((prev) => [...prev, line]);
     };
@@ -134,7 +135,7 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
         className="text-xs text-brand hover:underline flex items-center gap-1"
       >
         <Terminal size={12} />
-        {isLive ? "Live Logs" : "View Logs"}
+        {isLive ? "Live logs" : "View build log"}
       </button>
 
       {open && (
