@@ -1,0 +1,25 @@
+# Dependabot keeps the pinned versions moving so pins don't go stale.
+# Python is locked with hashes by scripts/lock-python-deps.sh (uv), which
+# Dependabot can't regenerate reliably, so re-run that script to upgrade it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      ui-minor-and-patch:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: ui

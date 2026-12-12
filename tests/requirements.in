@@ -1,0 +1,13 @@
+# The test suite imports every service, so this lock (requirements.txt) is the
+# union of the three services' dependencies plus the test tools. The service
+# locks are compiled with this one as a constraint, so tests and images get the
+# same versions. Regenerate everything with scripts/lock-python-deps.sh.
+-r ../api/requirements.in
+-r ../worker/requirements.in
+-r ../controller/requirements.in
+
+pytest>=8.0.0
+pytest-asyncio>=0.23.5
+pytest-mock>=3.12.0
+testcontainers[postgres,redis]>=4.0.0
+flake8==7.3.0

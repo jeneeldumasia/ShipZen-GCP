@@ -116,8 +116,7 @@ Then create a project in the UI, pick a branch and deploy. See [docs/using-shipz
 
 ```bash
 # Python services and tests
-pip install -r api/requirements.txt -r worker/requirements.txt \
-            -r controller/requirements.txt -r tests/requirements.txt
+pip install --require-hashes -r tests/requirements.txt   # all services + test tools, pinned
 pytest    # Docker/Postgres-backed tests skip themselves when Docker isn't available
 
 # Postgres, Redis and the API with stub auth (no Kubernetes needed)
