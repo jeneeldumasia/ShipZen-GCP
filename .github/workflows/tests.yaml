@@ -12,12 +12,18 @@ on:
     branches:
       - main
   workflow_dispatch:
+  # Build and Push calls this on a push to main and builds images only if
+  # every job here passes.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # github.workflow is the caller's name when Build and Push calls this, so
+  # that run and the standalone Tests run on the same push don't cancel each
+  # other.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
