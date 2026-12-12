@@ -4,14 +4,14 @@ import { Check, Loader2 } from "lucide-react";
 
 import type { Deployment } from "@/lib/api";
 
-type DeploymentState = Deployment["state"] | "Cancelled";
+type DeploymentState = Deployment["state"];
 
 // The real pipeline: the worker builds, the controller starts the release.
 // (A "Verifying" step was shown here, but nothing ever sets that state.)
 const STATES = ["Queued", "Building", "Deploying", "Running"];
 
 export function ProgressBar({ state }: { state: DeploymentState }) {
-  if (state === "Failed" || state === "Cancelled") {
+  if (state === "Failed") {
     return (
       <div className="w-full max-w-3xl mx-auto mb-20 relative py-4">
         <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-[2px] bg-white/5" />
@@ -27,9 +27,13 @@ export function ProgressBar({ state }: { state: DeploymentState }) {
     );
   }
 
+  // Running and Superseded are finished: every step gets a check and nothing
+  // spins. (Superseded means this release ran and a newer one replaced it;
+  // it used to fall through to index 0 and show as "Queued".)
+  const finished = state === "Running" || state === "Superseded";
   const currentIndex = STATES.indexOf(state === "Verifying" ? "Deploying" : state);
-  const activeIndex = currentIndex === -1 ? 0 : currentIndex;
-  const progressPercent = (activeIndex / (STATES.length - 1)) * 100;
+  const activeIndex = finished ? STATES.length : currentIndex === -1 ? 0 : currentIndex;
+  const progressPercent = Math.min(activeIndex / (STATES.length - 1), 1) * 100;
 
   return (
     <div className="w-full max-w-3xl mx-auto mb-20 relative px-4">
@@ -74,7 +78,7 @@ export function ProgressBar({ state }: { state: DeploymentState }) {
                   ${isCurrent ? "text-white font-bold drop-shadow-[0_0_8px_rgba(255,255,255,0.5)]" : 
                     isCompleted ? "text-white/60" : "text-white/20"}`}
               >
-                {step}
+                {finished && index === STATES.length - 1 && state === "Superseded" ? "Replaced" : step}
               </span>
             </div>
           );

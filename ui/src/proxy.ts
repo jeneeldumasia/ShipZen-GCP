@@ -16,7 +16,8 @@ export default auth((req) => {
   }
 })
 
-// Optionally, don't invoke Middleware on some paths
+// Skip API routes, Next's assets and public files. icon.png is the site icon:
+// redirecting it would leave signed-out visitors (the landing page) without one.
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|devops_bg.png).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.png|devops_bg.png).*)"],
 }

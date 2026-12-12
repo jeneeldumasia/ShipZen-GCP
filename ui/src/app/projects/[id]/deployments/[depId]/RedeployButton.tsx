@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,7 @@ export function RedeployButton({ projectId, deploymentId }: { projectId: string;
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
-  async function handleRedeploy() {
+  const handleRedeploy = useCallback(async () => {
     setLoading(true);
     try {
       // Same repository, branch and port; picks up new commits.
@@ -21,7 +21,7 @@ export function RedeployButton({ projectId, deploymentId }: { projectId: string;
       toast.error(e instanceof Error ? e.message : "Failed to redeploy");
       setLoading(false);
     }
-  }
+  }, [projectId, deploymentId, router]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -34,7 +34,7 @@ export function RedeployButton({ projectId, deploymentId }: { projectId: string;
 
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
-  }, [loading, projectId, deploymentId]);
+  }, [loading, handleRedeploy]);
 
   return (
     <button

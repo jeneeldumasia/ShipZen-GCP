@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Users, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, ProjectMember } from "@/lib/api";
@@ -13,7 +13,7 @@ export function Members({ projectId }: { projectId: string }) {
   const [role, setRole] = useState<"editor" | "viewer">("viewer");
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setMembers(await api.projects.members(projectId));
     } catch (e) {
@@ -21,9 +21,9 @@ export function Members({ projectId }: { projectId: string }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [projectId]);
 
-  useEffect(() => { load(); }, [projectId]);
+  useEffect(() => { load(); }, [load]);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

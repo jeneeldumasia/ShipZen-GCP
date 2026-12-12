@@ -32,7 +32,7 @@ export function ActivityFeed() {
           <Activity size={16} className="text-text-secondary" />
           <h2 className="text-sm font-semibold text-text-primary">Activity Feed</h2>
         </div>
-        <button onClick={fetchLogs} className="text-text-secondary hover:text-text-primary transition-colors">
+        <button onClick={() => { setLoading(true); fetchLogs(); }} aria-label="Refresh activity" className="text-text-secondary hover:text-text-primary transition-colors">
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
         </button>
       </div>
