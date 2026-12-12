@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2, ChevronDown, ChevronUp, Globe, GitBranch, Rocket, Settings2, ScanSearch, Check } from "lucide-react";
@@ -21,6 +21,24 @@ export default function NewDeploymentPage() {
   const [services, setServices]         = useState<DetectedService[] | null>(null);
   const [analyzing, setAnalyzing]       = useState(false);
   const [buildContext, setBuildContext] = useState("");
+  // Start from the project's last production deploy: a project stays tied to
+  // one repository, so most deploys reuse its URL, branch, port and folder.
+  const [prefilled, setPrefilled]       = useState(false);
+  const typed = useRef(false);
+  useEffect(() => {
+    let cancelled = false;
+    api.deployments.list(projectId).then(list => {
+      const last = list.find(d => (d.kind ?? "production") === "production");
+      if (cancelled || typed.current || !last) return;
+      setRepoUrl(last.repo_url);
+      if (last.branch) setBranch(last.branch);
+      if (last.port) setPort(last.port);
+      setBuildContext(last.build_context ?? "");
+      if (last.build_context) setShowAdvanced(true);
+      setPrefilled(true);
+    }).catch(() => { /* an empty form still works */ });
+    return () => { cancelled = true; };
+  }, [projectId]);
 
   async function analyze() {
     setAnalyzing(true);
@@ -65,11 +83,10 @@ export default function NewDeploymentPage() {
         const data = await api.github.branches(repoUrl);
         setBranches(data.branches);
         setTotalBranches(data.total);
-        if (data.branches.includes("main")) {
-          setBranch("main");
-        } else if (data.branches.length > 0) {
-          setBranch(data.branches[0]);
-        }
+        // Keep the branch already chosen (or filled in) when the repo has it.
+        setBranch(current => data.branches.includes(current) ? current
+          : data.branches.includes("main") ? "main"
+          : data.branches[0] ?? current);
       } catch (err: unknown) {
         setBranchError(err instanceof Error ? err.message : "Failed to load branches");
       } finally {
@@ -134,12 +151,15 @@ export default function NewDeploymentPage() {
               className="input pl-9 font-mono"
               type="text"
               value={repoUrl}
-              onChange={e => setRepoUrl(e.target.value)}
+              onChange={e => { typed.current = true; setPrefilled(false); setRepoUrl(e.target.value); }}
               placeholder="https://github.com/your-org/your-repo"
               required
               autoFocus
             />
           </div>
+          {prefilled && (
+            <p className="text-xs text-brand mt-1.5">Filled in from this project&apos;s last deployment.</p>
+          )}
           <p className="text-xs text-text-secondary mt-1.5">
             A GitHub repository you can read (private ones too). No Dockerfile needed — the runtime is detected
             automatically; Analyze works for github.com repositories.
