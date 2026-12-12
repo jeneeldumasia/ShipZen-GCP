@@ -121,7 +121,8 @@ def test_invitation_request_validation(body, ok):
 
 
 def _invitation_model():
-    for route in api.app.routes:
+    from _component import all_routes
+    for route in all_routes(api.app):
         if getattr(route, "path", "") == "/admin/invitations" and "POST" in route.methods:
             import inspect
             return inspect.signature(route.endpoint).parameters["body"].annotation
