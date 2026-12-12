@@ -58,6 +58,10 @@ health_check_path: /healthz     # readiness check path
 4. When it says **Running**, the URL is on the deployment page. The pattern is
    `<8 chars>-<project>-shipzen.jeneeldumasia.codes`.
 
+When a newer release goes live, the one before it is scaled down and shows as
+**Standby**. Its release URL stops answering, but it is kept so **Rollback** can
+return to it quickly.
+
 With the ShipZen GitHub App installed on the repository, a push to the project's
 branch deploys automatically (pushes to other branches are ignored). A project
 builds one release at a time, so a push that arrives while one is building waits:

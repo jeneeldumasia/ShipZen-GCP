@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
 import type { Metadata } from "next";
-import { api, canWrite, isNotFound, k8sSlug } from "@/lib/api";
+import { api, canWrite, isNotFound, k8sSlug, shownState } from "@/lib/api";
 import { getDeployment, getProject } from "@/lib/cached";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
@@ -85,6 +85,11 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
   // the link for names with capitals, spaces or dots).
   const appUrl = appDomain ? `https://${shortId}-${k8sSlug(project.name)}-${appDomain}` : `http://localhost:${deployment.port}`;
   const writable = canWrite(project.my_role);
+  // An earlier production release: still 'Running' in the database, scaled to
+  // zero once a newer one went live and kept as a rollback target. Its address
+  // doesn't answer, so it gets no link and no live metrics.
+  const standby = shownState(deployment) === "Standby";
+  const isLiveRelease = project.live_deployment_id === deployment.deployment_id;
   // The stored log of the newest build, once the build is over (rollbacks have none).
   const lastBuild = isActive
     ? undefined
@@ -116,13 +121,25 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
 
       <div className="text-center mb-8">
         <p className="text-lg font-mono text-text-secondary opacity-50">{deployment.repo_url}</p>
-        <p className="text-xs font-mono text-text-secondary uppercase tracking-widest mt-2">{shortId} • PORT {deployment.port}</p>
+        <p className="text-xs font-mono text-text-secondary uppercase tracking-widest mt-2">
+          {shortId} • PORT {deployment.port}{isLiveRelease && " • LIVE RELEASE"}
+        </p>
       </div>
 
       <ProgressBar state={deployment.state} />
 
       {/* The Pulse */}
-      {deployment.state === "Running" && <Pulse state={deployment.state} url={appUrl} />}
+      {deployment.state === "Running" && !standby && <Pulse state={deployment.state} url={appUrl} />}
+      {standby && (
+        <div className="max-w-2xl mx-auto mt-16 p-6 border border-canvas-border text-sm text-text-secondary text-center">
+          <p className="font-semibold text-text-primary mb-1">Earlier release, not running</p>
+          <p>
+            A newer release went live, so this one was scaled down and its address no longer answers.
+            It&apos;s kept as a rollback target: Rollback on the project page returns to the most recent
+            earlier release.
+          </p>
+        </div>
+      )}
 
       {/* Error state */}
       {deployment.state === "Failed" && deployment.last_error && (
@@ -162,7 +179,7 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
       {(deployment.state === "Running" || deployment.state === "Failed") && (
         <RuntimeLogs projectId={params.id} deploymentId={params.depId} />
       )}
-      {deployment.state === "Running" && <AppMetrics projectId={params.id} />}
+      {deployment.state === "Running" && !standby && <AppMetrics projectId={params.id} />}
 
       {/* Live Cinematic Logs */}
       {isActive && (

@@ -15,6 +15,7 @@ const CONFIG: Record<string, { dot: string; bg: string; text: string }> = {
   Verifying:    { dot: "bg-violet-400 animate-pulse",   bg: "bg-violet-50 dark:bg-violet-900/30  border-violet-200 dark:border-violet-700/50", text: "text-violet-700 dark:text-violet-400" },
   Running:      { dot: "bg-emerald-400",                bg: "bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700/50", text: "text-emerald-700 dark:text-emerald-400" },
   Failed:       { dot: "bg-red-400",                    bg: "bg-red-50 dark:bg-red-900/30     border-red-200 dark:border-red-700/50",    text: "text-red-700 dark:text-red-400" },
+  Standby:      { dot: "bg-slate-300",                  bg: "bg-slate-50 dark:bg-slate-800   border-slate-200 dark:border-slate-600",  text: "text-text-secondary" },
   Superseded:   { dot: "bg-slate-300",                  bg: "bg-slate-50 dark:bg-slate-800   border-slate-200 dark:border-slate-600",  text: "text-text-secondary" },
   // Build
   Success:      { dot: "bg-emerald-400",                bg: "bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700/50", text: "text-emerald-700 dark:text-emerald-400" },

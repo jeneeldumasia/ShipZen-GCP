@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  ApiError, auditActor, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
+  ApiError, auditActor, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
 } from "./api.ts";
 
 const fixture = JSON.parse(
@@ -75,4 +75,12 @@ test("activity names people by email and GitHub's actions as GitHub", () => {
   assert.equal(auditActor({ user_id: "webhook", user_email: null }), "GitHub");
   assert.equal(auditActor({ user_id: "github-app" }), "GitHub");
   assert.equal(auditActor({ user_id: "other", user_email: null }), "A teammate");
+});
+
+test("an earlier release kept at 0 replicas shows as Standby", () => {
+  assert.equal(shownState({ state: "Running", replicas: 0, kind: "production" }), "Standby");
+  assert.equal(shownState({ state: "Running", replicas: 0 }), "Standby");
+  assert.equal(shownState({ state: "Running", replicas: 1, kind: "production" }), "Running");
+  assert.equal(shownState({ state: "Running", replicas: 0, kind: "preview" }), "Running");
+  assert.equal(shownState({ state: "Failed", replicas: 0 }), "Failed");
 });

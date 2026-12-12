@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap } from "lucide-react";
 import type { Metadata } from "next";
-import { api, Deployment, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound } from "@/lib/api";
+import { api, Deployment, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound, shownState } from "@/lib/api";
 import { getProject } from "@/lib/cached";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MetricCard } from "@/components/MetricCard";
@@ -68,7 +68,7 @@ export default async function ProjectPage({ params, searchParams }: {
   // Counts over every deployment when the API gives them, else over this page.
   const counts = project.deployment_counts;
   const total    = counts?.total ?? deployments.length;
-  const running  = counts?.running ?? deployments.filter(d => d.state === "Running").length;
+  const running  = counts?.running ?? deployments.filter(d => shownState(d) === "Running").length;
   const failed   = counts?.failed ?? deployments.filter(d => d.state === "Failed").length;
   const building = counts?.active ?? deployments.filter(d => ["Queued","Building","Deploying","Verifying"].includes(d.state)).length;
   const olderHref = deployments.length === DEPLOYMENTS_PAGE_SIZE
@@ -204,7 +204,7 @@ export default async function ProjectPage({ params, searchParams }: {
                       <p className="text-xs text-red-500 mt-1 ml-[22px] truncate max-w-xs">{d.last_error}</p>
                     )}
                   </td>
-                  <td className="px-6 py-4"><StatusBadge status={d.state} /></td>
+                  <td className="px-6 py-4"><StatusBadge status={shownState(d)} /></td>
                   <td className="px-6 py-4">
                     <code className="text-xs bg-black/5 dark:bg-white/5 text-text-secondary px-1.5 py-0.5 rounded">{d.port}</code>
                   </td>

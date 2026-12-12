@@ -116,6 +116,8 @@ export interface Project {
   owner_email?: string | null;
   webhook_secret?: string;
   deployments_count?: number;
+  // The release serving the project's traffic (blue-green), when known.
+  live_deployment_id?: string | null;
   // GET /projects only: the newest production deployment's state, null when none.
   latest_deployment_state?: Deployment["state"] | null;
   latest_deployment_at?: string | null;
@@ -148,6 +150,14 @@ export function projectHeadline(p: Pick<Project, "status" | "latest_deployment_s
 /** Still setting up, failed to set up, or its newest deployment failed. */
 export function needsAttention(p: Pick<Project, "status" | "latest_deployment_state">): boolean {
   return p.status !== "Ready" || p.latest_deployment_state === "Failed";
+}
+
+/** The state to show for a deployment. An earlier production release stays
+ *  "Running" in the database at 0 replicas, kept as a rollback target; it
+ *  serves nothing, so it shows as "Standby". */
+export function shownState(d: Pick<Deployment, "state" | "replicas" | "kind">): string {
+  if (d.state === "Running" && (d.kind ?? "production") === "production" && d.replicas === 0) return "Standby";
+  return d.state;
 }
 
 /** Owners, editors and admins may deploy; viewers only read. */
@@ -282,7 +292,7 @@ export interface AdminUser {
 
 /** A row of GET /admin/deployments: a deployment with its project and owner. */
 export interface AdminDeployment
-  extends Pick<Deployment, "deployment_id" | "project_id" | "repo_url" | "image_uri" | "replicas" | "port" | "state" | "updated_at" | "last_error"> {
+  extends Pick<Deployment, "deployment_id" | "project_id" | "repo_url" | "image_uri" | "replicas" | "port" | "state" | "updated_at" | "last_error" | "kind"> {
   project_name: string;
   project_namespace: string;
   owner_email: string | null;

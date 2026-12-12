@@ -210,7 +210,8 @@ def get_project(request: Request, project_id: str, project: dict = Depends(verif
             # The deployments list is paged (20 at a time); these count all of them.
             cur.execute("""
                 SELECT COUNT(*) AS total,
-                       COUNT(*) FILTER (WHERE state = 'Running') AS running,
+                       -- Earlier releases stay 'Running' at 0 replicas as rollback targets.
+                       COUNT(*) FILTER (WHERE state = 'Running' AND replicas > 0) AS running,
                        COUNT(*) FILTER (WHERE state = 'Failed') AS failed,
                        COUNT(*) FILTER (WHERE state IN ('Queued', 'Building', 'Deploying')) AS active
                 FROM deployments WHERE project_id = %s;

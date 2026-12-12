@@ -1558,3 +1558,13 @@ def test_member_changes_are_in_the_activity_and_only_owners_see_emails(env):
     assert [(e["action"], e["user_email"]) for e in seen[:3]] == [
         ("UPDATE_ENV", "editor@example.com"), ("REMOVE_MEMBER", None), ("ADD_MEMBER", None)]
     assert seen[1]["details"] == {"role": "viewer"}
+
+
+def test_an_earlier_release_on_standby_is_not_counted_as_running(env):
+    pid = _make_project(env)
+    for dep, replicas in (("dep-live", 2), ("dep-standby", 0)):
+        _sql("INSERT INTO deployments (deployment_id, project_id, repo_url, port, state, replicas) "
+             "VALUES (%s, %s, 'https://github.com/o/r', 8080, 'Running', %s)", (dep, pid, replicas))
+    env.as_user("viewer")
+    counts = env.client.get(f"/projects/{pid}").json()["deployment_counts"]
+    assert counts["total"] == 2 and counts["running"] == 1
