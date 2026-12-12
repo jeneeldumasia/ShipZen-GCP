@@ -247,6 +247,17 @@ def bound_repo_mismatch(project_id: str, repo_url: str):
     return bound if named.lower() != bound.lower() else None
 
 
+def project_is_deleted(project_id: str) -> bool:
+    """True when the project is gone or being deleted (soft-deleted, Terminating)."""
+    if not project_id:
+        return True
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT deleted_at IS NOT NULL FROM projects WHERE id = %s;", (project_id,))
+            row = cur.fetchone()
+    return row is None or bool(row[0])
+
+
 def add_note(deployment_id: str, note: dict) -> None:
     """Append a note (diagnosis, automatic fix) shown on the deployment page."""
     try:
@@ -514,6 +525,16 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
 
     deployment = state_machine.get_deployment(deployment_id)
     if deployment and deployment.get("state") in [DeploymentState.DEPLOYING, DeploymentState.RUNNING]:
+        queue.ack_message(message_id)
+        return
+
+    # The API writes the deployment row and the queue message in one transaction,
+    # so a missing row means the project was deleted since (deleting a project
+    # removes its deployments). Building it anyway cloned the repo and ran a
+    # build Job for nothing, and without a project row the repository binding
+    # check (bound_repo_mismatch) had nothing to compare against.
+    if deployment is None or project_is_deleted(deployment.get("project_id")):
+        logger.info(f"Skipping deployment {deployment_id}: its project was deleted.")
         queue.ack_message(message_id)
         return
 
