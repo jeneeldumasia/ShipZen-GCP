@@ -8,13 +8,10 @@ import { PageHeader } from "@/components/PageHeader";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Projects" };
 
-async function getProjects(): Promise<Project[]> {
-  try { return await api.projects.list(); }
-  catch { return []; }
-}
-
 export default async function ProjectsPage() {
-  const projects = await getProjects();
+  // No catch: if the API can't be reached, the error page (with Try again)
+  // shows instead of "no projects", which read as if they had been deleted.
+  const projects: Project[] = await api.projects.list();
 
   return (
     <div>
