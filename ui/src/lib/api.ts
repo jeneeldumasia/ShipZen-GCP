@@ -92,6 +92,8 @@ export interface Project {
   my_role?: ProjectRole;
   created_at: string;
   deleted_at: string | null;
+  owner_id?: string;
+  owner_email?: string | null;
   webhook_secret?: string;
   deployments_count?: number;
   subdomain?: string | null;
@@ -181,6 +183,32 @@ export interface AuditLog {
   resource_id: string;
   details: Record<string, unknown>;
   timestamp: string;
+}
+
+/** A row of GET /admin/users. */
+export interface AdminUser {
+  id: string;
+  email: string | null;
+  role: "admin" | "user";
+  created_at: string;
+  suspended_at: string | null;
+  suspended_reason: string | null;
+}
+
+/** A row of GET /admin/deployments: a deployment with its project and owner. */
+export interface AdminDeployment
+  extends Pick<Deployment, "deployment_id" | "project_id" | "repo_url" | "image_uri" | "replicas" | "port" | "state" | "updated_at" | "last_error"> {
+  project_name: string;
+  project_namespace: string;
+  owner_email: string | null;
+}
+
+/** GET /admin/metrics. */
+export interface AdminMetrics {
+  nodes: { total: number; active: number; cpu_usage_pct: number };
+  db: { storage_pct: number; text: string };
+  redis: { hit_rate_pct: number };
+  argocd: { status: string };
 }
 
 // ── Projects ──────────────────────────────────────────────────────────────────
@@ -328,10 +356,10 @@ export const api = {
   },
 
   admin: {
-    users: () => request<any[]>("/admin/users"),
-    deployments: () => request<any[]>("/admin/deployments"),
+    users: () => request<AdminUser[]>("/admin/users"),
+    deployments: () => request<AdminDeployment[]>("/admin/deployments"),
     auditLogs: () => request<AuditLog[]>("/admin/audit-logs"),
-    metrics: () => request<any>("/admin/metrics"),
+    metrics: () => request<AdminMetrics>("/admin/metrics"),
     restartSystem: () =>
       request<{ status: string }>("/admin/system/restart", { method: "POST" }),
     setAnnouncement: (message: string, level: AnnouncementLevel) =>

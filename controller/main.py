@@ -10,7 +10,6 @@ import signal
 import sys
 import json
 import socket
-import jwt
 import requests
 import base64
 import hashlib
@@ -1006,7 +1005,7 @@ def reconcile_deployments(conn, cur, project, global_deps, global_svcs, global_r
                     commit_manifests_to_git(project.namespace, f"{d_id}.yaml", manifests)
                     
                     if not k8s_dep:
-                        continue # Can't check replicas yet
+                        continue  # Can't check replicas yet
                 
                 if k8s_dep:
                     k8s_dep = k8s_dep_names[d_id]
@@ -1173,7 +1172,6 @@ def reconcile_single_project_by_id(project_id: str, global_deps: dict = None, gl
 
     _reconcile_project(project_data, global_deps, global_svcs, global_routes, global_ext_secrets)
     logger.info(f"Targeted event-driven reconciliation finished for project {project_id}")
-
 
 
 # ── Health check ──────────────────────────────────────────────────────────────

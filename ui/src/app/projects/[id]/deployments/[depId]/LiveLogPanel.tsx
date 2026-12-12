@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Terminal, Wifi, WifiOff } from "lucide-react";
+import { Wifi } from "lucide-react";
 import { getWsBaseUrl, wsTicket } from "@/lib/api";
 
 const ANSI_RE = /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g;

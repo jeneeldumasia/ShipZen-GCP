@@ -1,19 +1,24 @@
 import { handlers } from "@/auth"
 import { NextRequest } from "next/server"
 
-function withProxy(handler: any) {
+type RouteHandler = (req: NextRequest) => Promise<Response> | Response
+
+function withProxy(handler: RouteHandler) {
   return (req: NextRequest) => {
     if (process.env.AUTH_URL?.startsWith("https://")) {
       const url = new URL(req.url)
       url.protocol = "https:"
       const headers = new Headers(req.headers)
       headers.set("x-forwarded-proto", "https")
-      const newReq = new NextRequest(url.toString(), {
+      // `duplex` is required by fetch to stream a request body but isn't in
+      // the RequestInit type yet, hence the widened type.
+      const init: NonNullable<ConstructorParameters<typeof NextRequest>[1]> & { duplex?: "half" } = {
         headers,
         method: req.method,
         body: req.method === "POST" ? req.body : undefined,
         duplex: req.method === "POST" ? "half" : undefined,
-      } as any)
+      }
+      const newReq = new NextRequest(url.toString(), init)
       return handler(newReq)
     }
     return handler(req)
@@ -26,7 +31,7 @@ function withProxy(handler: any) {
  * components and the /api/proxy route), so strip it from this one response:
  * browser JavaScript never sees the token.
  */
-function withoutTokenForBrowser(handler: (req: NextRequest) => Promise<Response> | Response) {
+function withoutTokenForBrowser(handler: RouteHandler) {
   return async (req: NextRequest) => {
     const res = await handler(req)
     if (!new URL(req.url).pathname.endsWith("/session")) return res
@@ -37,7 +42,8 @@ function withoutTokenForBrowser(handler: (req: NextRequest) => Promise<Response>
       return res
     }
     if (!body || typeof body !== "object" || !("accessToken" in body)) return res
-    const { accessToken: _drop, ...safe } = body as Record<string, unknown>
+    const safe: Record<string, unknown> = { ...(body as Record<string, unknown>) }
+    delete safe.accessToken
     const headers = new Headers(res.headers)
     headers.delete("content-length")
     return new Response(JSON.stringify(safe), { status: res.status, headers })

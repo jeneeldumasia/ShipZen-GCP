@@ -1,11 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import Dict, Any
 import os
-import json
-import base64
 
 import logging
-from kubernetes import client
 
 
 logger = logging.getLogger('builder')
@@ -135,7 +132,6 @@ class DockerfileBuilder(Builder):
         git_clone_env += git_auth_env_refs(overrides.get("github_secret_name"))
         clone_cmd = 'git clone --depth=1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace'
 
-
         context_dir = overrides.get("buildContext", "").strip("/")
         kaniko_context = f"dir:///workspace/{context_dir}" if context_dir else "dir:///workspace"
 
@@ -207,9 +203,6 @@ class DockerfileBuilder(Builder):
                 }
             }
         }, overrides)
-
-
-
 
 
 class NixpacksBuilder(Builder):

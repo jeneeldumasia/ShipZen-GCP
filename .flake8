@@ -1,3 +1,15 @@
 [flake8]
 max-line-length = 150
-ignore = E501, W503, W291, E302, E305, W293, E722, E241, W504
+# Style-only checks this codebase doesn't follow. Everything else, including
+# every pyflakes check (unused imports, undefined names, unused variables), is
+# enforced by the Tests workflow on every pull request.
+ignore = E501, W503, W291, E302, E305, W293, E722, E241, W504, E123, E125, E126, E127, E128
+exclude = .git, __pycache__, ui, node_modules, .venv, venv
+# These modules set up sys.path, logging or a guard (like DATABASE_URL) before
+# importing the rest on purpose, so imports below the top are intended there.
+per-file-ignores =
+    api/main.py: E402
+    controller/main.py: E402
+    worker/main.py: E402
+    worker/state_machine.py: E402
+    tests/*.py: E402

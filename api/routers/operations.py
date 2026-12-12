@@ -220,4 +220,3 @@ def admin_cost(request: Request, current_user: User = Depends(get_current_user))
         logger.warning(f"Failed to list nodes for cost: {e}")
         raise HTTPException(status_code=503, detail="Couldn't read the cluster's nodes")
     return session_cost(nodes, datetime.datetime.now(datetime.timezone.utc))
-

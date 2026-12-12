@@ -2,9 +2,9 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { FolderGit2 } from "lucide-react";
 import Link from "next/link";
-import { getBaseUrl } from "@/lib/api";
+import { getBaseUrl, type Project } from "@/lib/api";
 
-async function getGlobalProjects(token: string) {
+async function getGlobalProjects(token: string): Promise<Project[]> {
   const res = await fetch(`${getBaseUrl()}/projects`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store"
@@ -48,7 +48,7 @@ export default async function AdminProjectsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-canvas-border">
-            {projects.map((p: any) => (
+            {projects.map((p) => (
               <tr key={p.id} className="hover:bg-canvas-border/10 transition-colors">
                 <td className="px-6 py-4 font-medium text-text-primary">{p.name}</td>
                 <td className="px-6 py-4 font-mono text-xs">{p.namespace}</td>
