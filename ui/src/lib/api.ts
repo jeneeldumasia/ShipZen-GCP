@@ -174,6 +174,22 @@ export function canManage(role?: ProjectRole): boolean {
 export const DEPLOYMENTS_PAGE_SIZE = 20;
 
 /** GET /admin/deployments' default page size. */
+export interface AdminSummary {
+  projects: number;
+  deployments: number;
+  running: number;
+  users: number;
+}
+
+/** Projects per page on the project lists. */
+export const PROJECTS_PAGE_SIZE = 50;
+
+/** The page number from a `?page=` search param: a whole number from 1, else 1. */
+export function pageNumber(raw: string | string[] | undefined): number {
+  const n = Number(Array.isArray(raw) ? raw[0] : raw);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, 10_000) : 1;
+}
+
 export const ADMIN_DEPLOYMENTS_PAGE_SIZE = 50;
 
 /** The API's keyset cursor for the page after this deployment. */
@@ -344,7 +360,9 @@ export const api = {
   },
 
   projects: {
-    list: () => request<Project[]>("/projects"),
+    /** One page of projects, newest first (the API caps a page at 100). */
+    list: (offset = 0, limit = PROJECTS_PAGE_SIZE) =>
+      request<Project[]>(`/projects?limit=${limit}&offset=${offset}`),
     get: (id: string) => request<Project>(`/projects/${id}`),
     metrics: (id: string, range: "1h" | "6h" | "24h" = "1h") =>
       request<MetricsResponse>(`/projects/${id}/metrics?range=${range}`),
@@ -454,6 +472,8 @@ export const api = {
 
   admin: {
     users: () => request<AdminUser[]>("/admin/users"),
+    /** Platform-wide totals; the lists above are pages, not counts. */
+    summary: () => request<AdminSummary>("/admin/summary"),
     /** One page of every project's deployments, newest first. */
     deployments: (cursor?: string) =>
       request<AdminDeployment[]>("/admin/deployments" +

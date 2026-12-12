@@ -257,6 +257,31 @@ def list_global_audit_logs(request: Request, limit: int = Query(50, le=200), cur
         raise HTTPException(status_code=500, detail="Database error")
 
 
+@router.get("/admin/summary", tags=["Admin"])
+@limiter.limit("100/minute")
+def admin_summary(request: Request, current_user: User = Depends(get_current_user)):
+    """Platform-wide totals for the admin dashboard. The lists the dashboard
+    also loads are capped pages, so their lengths can't serve as counts."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    try:
+        with get_connection() as conn:
+            with conn.cursor(cursor_factory=DictCursor) as cur:
+                cur.execute("""
+                    SELECT
+                      (SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL) AS projects,
+                      (SELECT COUNT(*) FROM deployments) AS deployments,
+                      -- Earlier releases stay 'Running' at 0 replicas as rollback targets.
+                      (SELECT COUNT(*) FROM deployments
+                        WHERE state = 'Running' AND replicas > 0) AS running,
+                      (SELECT COUNT(*) FROM users) AS users
+                """)
+                return {k: int(v) for k, v in dict(cur.fetchone()).items()}
+    except Exception as e:
+        logger.error(f"Failed to build the admin summary: {e}")
+        raise HTTPException(status_code=500, detail="Database error")
+
+
 @router.get("/admin/deployments", tags=["Admin"])
 @limiter.limit("100/minute")
 def list_global_deployments(

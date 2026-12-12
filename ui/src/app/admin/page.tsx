@@ -12,10 +12,9 @@ export const metadata = { title: "Admin" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
-  const [projects, deployments, users, auditLogs, metrics, platformStatus] = await Promise.all([
-    api.projects.list().catch(() => []),
-    api.admin.deployments().catch(() => []),
-    api.admin.users().catch(() => []),
+  const [summary, auditLogs, metrics, platformStatus] = await Promise.all([
+    // Real totals: the deployment and project lists are capped pages.
+    api.admin.summary().catch(() => null),
     api.admin.auditLogs().catch(() => []),
     // No made-up numbers when the API can't answer: show "Unavailable" instead.
     api.admin.metrics().catch(() => null),
@@ -47,9 +46,10 @@ export default async function AdminDashboardPage() {
       
       {/* Metrics Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10 animate-fade-in" style={{ animationDuration: '0.3s' }}>
-        <MetricCard label="Total Deployments" value={deployments.length} icon={Box} color="blue" trend={`${projects.length} Active Projects`} />
+        <MetricCard label="Total Deployments" value={summary ? summary.deployments : "—"} icon={Box} color="blue"
+          trend={summary ? `${summary.running} running • ${summary.projects} projects` : "Unavailable"} />
         <MetricCard label="Active Nodes" value={na(`${m.nodes.active} / ${m.nodes.total}`)} icon={Server} color={m.nodes.active === m.nodes.total ? "green" : "amber"} trend="Cluster Capacity" />
-        <MetricCard label="Platform Users" value={users.length} icon={Users} color="default" trend="Signed up" />
+        <MetricCard label="Platform Users" value={summary ? summary.users : "—"} icon={Users} color="default" trend="Signed up" />
         <MetricCard label="System Load" value={na(`${m.nodes.cpu_usage_pct}%`)} icon={Activity} color={m.nodes.cpu_usage_pct > 80 ? "red" : "amber"} trend="Avg CPU Usage" />
       </div>
 

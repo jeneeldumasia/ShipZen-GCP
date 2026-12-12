@@ -2,7 +2,8 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { FolderGit2 } from "lucide-react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, pageNumber, PROJECTS_PAGE_SIZE } from "@/lib/api";
+import { PageLinks } from "@/components/PageLinks";
 
 export const metadata = { title: "All projects" };
 
@@ -11,11 +12,12 @@ const statusClass: Record<string, string> = {
   Failed: "bg-red-500/15 text-red-600 dark:text-red-400",
 };
 
-export default async function AdminProjectsPage() {
+export default async function AdminProjectsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const session = await auth();
   if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
 
-  const projects = await api.projects.list();
+  const page = pageNumber((await searchParams).page);
+  const projects = await api.projects.list((page - 1) * PROJECTS_PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -24,8 +26,8 @@ export default async function AdminProjectsPage() {
           <FolderGit2 className="w-6 h-6 text-brand" />
         </div>
         <div>
-          <h1 className="text-3xl font-bold text-text-primary tracking-tight">Global Projects</h1>
-          <p className="text-text-secondary mt-1">Monitor all tenant deployments across the platform.</p>
+          <h1 className="text-3xl font-bold text-text-primary tracking-tight">All projects</h1>
+          <p className="text-text-secondary mt-1">Every project on the platform, newest first.</p>
         </div>
       </div>
 
@@ -65,12 +67,15 @@ export default async function AdminProjectsPage() {
             ))}
             {projects.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-8 text-center text-text-secondary">No projects found.</td>
+                <td colSpan={5} className="px-6 py-8 text-center text-text-secondary">
+                  {page > 1 ? "No more projects." : "No projects found."}
+                </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+      <PageLinks basePath="/admin/projects" page={page} hasMore={projects.length === PROJECTS_PAGE_SIZE} noun="projects" />
     </div>
   );
 }

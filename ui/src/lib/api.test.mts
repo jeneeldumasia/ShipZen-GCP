@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  ApiError, auditActor, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
+  ApiError, auditActor, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
 } from "./api.ts";
 
 const fixture = JSON.parse(
@@ -83,4 +83,12 @@ test("an earlier release kept at 0 replicas shows as Standby", () => {
   assert.equal(shownState({ state: "Running", replicas: 1, kind: "production" }), "Running");
   assert.equal(shownState({ state: "Running", replicas: 0, kind: "preview" }), "Running");
   assert.equal(shownState({ state: "Failed", replicas: 0 }), "Failed");
+});
+
+test("a ?page= value becomes a page number from 1", () => {
+  assert.equal(pageNumber(undefined), 1);
+  assert.equal(pageNumber("3"), 3);
+  assert.equal(pageNumber(["2", "5"]), 2);
+  for (const bad of ["0", "-1", "2.5", "abc", ""]) assert.equal(pageNumber(bad), 1);
+  assert.equal(pageNumber("99999999"), 10000);
 });
