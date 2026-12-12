@@ -27,7 +27,6 @@ from metrics import (
     shipzen_queue_latency_seconds,
     shipzen_retry_total,
     shipzen_deployment_failure_total,
-    shipzen_dlq_depth,
     shipzen_deployments_total
 )
 
@@ -512,14 +511,22 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
     branch = data.get("branch", "main")
     image_name = data.get("image_name")
 
+    # A message the worker can't build is set aside (DLQ) and its deployment is
+    # marked Failed straight away. Left Queued, it blocked every other deploy of
+    # the project (one in flight at a time) until the controller's one-hour sweep.
     if not deployment_id or not repo_url or not image_name:
+        logger.error(f"Incomplete deploy message {message_id}: {sorted(data)}")
+        if deployment_id:
+            state_machine.update_state(deployment_id, "Failed",
+                                       "The deploy request was incomplete. Deploy again.")
         queue.add_to_dlq(message_id, data)
         return
-        
+
     # Additional branch name validation at worker level
-    import re
     if not re.match(r'^[a-zA-Z0-9_.\-/]{1,200}$', branch):
-        logger.error(f"Invalid branch name received: {branch}")
+        logger.error(f"Invalid branch name received: {branch!r}")
+        state_machine.update_state(deployment_id, "Failed",
+                                   "The branch name isn't valid (letters, digits, '.', '_', '-', '/').")
         queue.add_to_dlq(message_id, data)
         return
 
@@ -722,8 +729,7 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
         state_machine.update_state(deployment_id, "Failed", message)
         shipzen_deployment_failure_total.inc()
         shipzen_deployments_total.labels(state="Failed", project_id=deployment.get("project_id", "unknown") if deployment else "unknown").inc()
-        queue.add_to_dlq(message_id, data)
-        shipzen_dlq_depth.inc()
+        queue.add_to_dlq(message_id, data)  # the DLQ gauge follows XLEN (queue_client.update_metrics)
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
         for secret_name in (github_secret_name, registry_secret_name):

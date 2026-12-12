@@ -246,3 +246,36 @@ async def test_analyze_repo_branch_validation():
 
     assert exc.value.status_code == 400
     assert "Invalid branch name" in exc.value.detail
+
+
+@pytest.mark.parametrize("payload, error", [
+    ({"deployment_id": "dep11", "repo_url": "https://github.com/o/r"}, "incomplete"),
+    ({"deployment_id": "dep11", "repo_url": "https://github.com/o/r", "branch": "main; rm -rf /",
+      "image_name": "us-central1-docker.pkg.dev/p/shipzen-builds/app:abc"}, "branch name"),
+])
+def test_a_message_that_cant_be_built_fails_its_deployment(redis_container, postgres_container, payload, error):
+    """Left Queued, it blocked the project's next deploys until the hourly sweep."""
+    from _component import load
+    worker = load("worker")
+
+    conn = psycopg2.connect(os.environ["DATABASE_URL"])
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO users (id, email, role) VALUES ('user1', 'test@test.com', 'admin') ON CONFLICT DO NOTHING")
+        cur.execute("INSERT INTO projects (id, owner_id, name, namespace) VALUES ('proj11', 'user1', 'p11', 'ns11') "
+                    "ON CONFLICT DO NOTHING")
+        cur.execute("DELETE FROM deployments WHERE deployment_id = 'dep11'")
+        cur.execute("INSERT INTO deployments (deployment_id, project_id, repo_url, port, state) "
+                    "VALUES ('dep11', 'proj11', 'https://github.com/o/r', 80, 'Queued')")
+    conn.close()
+
+    queue = MagicMock()
+    sm = worker.StateMachine()
+    sm._redis = MagicMock()
+    with patch.object(worker.subprocess, "run") as run:
+        worker.process_message(queue, sm, "msg-11", payload)
+        run.assert_not_called()
+
+    queue.add_to_dlq.assert_called_once_with("msg-11", payload)
+    dep = sm.get_deployment("dep11")
+    assert dep["state"] == "Failed" and error in dep["last_error"]
