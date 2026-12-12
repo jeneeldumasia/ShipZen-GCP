@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
 import type { Metadata } from "next";
-import { api, canWrite, isNotFound, k8sSlug, shownState } from "@/lib/api";
+import { api, canWrite, isNotFound, releaseUrl, shownState } from "@/lib/api";
 import { getDeployment, getProject } from "@/lib/cached";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
@@ -83,7 +83,7 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
   const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN;
   // Same slug the controller uses for the release hostname (the raw name broke
   // the link for names with capitals, spaces or dots).
-  const appUrl = appDomain ? `https://${shortId}-${k8sSlug(project.name)}-${appDomain}` : `http://localhost:${deployment.port}`;
+  const appUrl = appDomain ? releaseUrl(deployment.deployment_id, project.name, appDomain) : `http://localhost:${deployment.port}`;
   const writable = canWrite(project.my_role);
   // An earlier production release: still 'Running' in the database, scaled to
   // zero once a newer one went live and kept as a rollback target. Its address

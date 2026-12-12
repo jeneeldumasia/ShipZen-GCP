@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap } from "lucide-react";
+import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
-import { api, Deployment, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound, shownState } from "@/lib/api";
+import { api, Deployment, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound, projectAppUrl, shownState } from "@/lib/api";
 import { getProject } from "@/lib/cached";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MetricCard } from "@/components/MetricCard";
@@ -79,6 +79,9 @@ export default async function ProjectPage({ params, searchParams }: {
   const manager = canManage(project.my_role);
   // Rollback needs an earlier production release that is still Running.
   const canRollBack = writable && newest.filter(d => d.state === "Running" && d.kind !== "preview").length > 1;
+  // The app's address, shown up top so it's one click from the project.
+  const live = newest.find(d => d.deployment_id === project.live_deployment_id);
+  const appUrl = projectAppUrl(project, !!live && shownState(live) === "Running", process.env.NEXT_PUBLIC_APP_DOMAIN);
 
   return (
     <div>
@@ -111,9 +114,17 @@ export default async function ProjectPage({ params, searchParams }: {
         }
       />
 
-      {/* Status badge inline */}
-      <div className="mb-6 -mt-4">
+      {/* Status badge inline, and where the app answers */}
+      <div className="mb-6 -mt-4 flex flex-wrap items-center gap-3">
         <StatusBadge status={project.status} size="md" />
+        {appUrl && (
+          <a href={appUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-sm font-mono text-brand hover:text-brand-hover">
+            {appUrl.replace("https://", "")}
+            <ExternalLink size={13} aria-hidden="true" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        )}
       </div>
 
       <ProjectProvisioningStatus projectId={project.id} initialStatus={project.status} />
