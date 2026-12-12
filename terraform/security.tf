@@ -70,6 +70,33 @@ resource "helm_release" "kyverno_policies" {
   depends_on = [helm_release.kyverno]
 }
 
+# The Pod Security exceptions (infra/system/kyverno-exception.yaml) normally reach
+# the cluster through ArgoCD, which Terraform installs later. On a fresh cluster
+# kube-prometheus-stack's node-exporter would hit the enforced policies first and
+# be rejected, so apply the same file here, before monitoring. ArgoCD then keeps
+# managing it.
+resource "null_resource" "kyverno_exceptions" {
+  triggers = {
+    manifest = filesha256("${path.module}/../infra/system/kyverno-exception.yaml")
+    cluster  = google_container_cluster.primary.id
+  }
+  provisioner "local-exec" {
+    command = <<EOT
+      set -e
+      gcloud container clusters get-credentials ${google_container_cluster.primary.name} --zone ${var.gcp_zone} --project ${var.gcp_project}
+      echo "Waiting for the PolicyException CRD..."
+      until kubectl get crd policyexceptions.policies.kyverno.io >/dev/null 2>&1; do sleep 5; done
+      kubectl wait --for condition=established --timeout=120s crd/policyexceptions.policies.kyverno.io
+      kubectl apply -f ${path.module}/../infra/system/kyverno-exception.yaml
+    EOT
+  }
+  depends_on = [
+    helm_release.kyverno_policies,
+    kubernetes_namespace.observability,
+    kubernetes_namespace.shipzen_system,
+  ]
+}
+
 # ── Builder Namespace ─────────────────────────────────────────────────────────
 # No PolicyException any more. The old one allowed Unconfined seccomp for every
 # Pod and Job in shipzen-build, for rootless BuildKit, which ShipZen no longer
