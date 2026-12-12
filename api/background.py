@@ -55,8 +55,8 @@ async def outbox_relay():
 async def cache_eviction_listener():
     """Listen for cross-replica cache eviction events."""
     while True:
+        pubsub = _aioredis_client.pubsub()
         try:
-            pubsub = _aioredis_client.pubsub()
             await pubsub.subscribe("shipzen:events:cache_evict")
             async for message in pubsub.listen():
                 if message["type"] == "message":
@@ -65,3 +65,10 @@ async def cache_eviction_listener():
         except Exception as e:
             logger.error(f"Cache eviction listener error: {e}")
             await asyncio.sleep(5)
+        finally:
+            # Give the connection back before retrying; otherwise every Redis
+            # hiccup left one more open pubsub connection behind.
+            try:
+                await pubsub.aclose()
+            except Exception:
+                pass
