@@ -56,8 +56,10 @@ health_check_path: /healthz     # readiness check path
    the build log live. The project stays tied to this repository: deploying a
    different one needs a new project. After the first deploy, the form starts
    with the last deployment's repository, branch, port and build folder.
-4. When it says **Running**, the URL is on the deployment page. The pattern is
-   `<8 chars>-<project>-shipzen.jeneeldumasia.codes`.
+4. When it says **Running**, the app's address is linked at the top of the
+   project page and on the deployment page. A release's own address has the
+   pattern `<8 chars>-<project>-shipzen.jeneeldumasia.codes`; with a vanity URL
+   (below), the project page links that instead.
 
 When a newer release goes live, the one before it is scaled down and shows as
 **Standby**. Its release URL stops answering, but it is kept so **Rollback** can
@@ -99,7 +101,7 @@ is the release-URL shape: a hyphen as the 9th character.
 
 | You want to | Do this |
 |---|---|
-| Go back to the previous version | **Rollback**: redeploys the last working release |
+| Go back to the previous version | **Roll back** on the project page. It asks first, naming the release it returns to. It's immediate while that release is still running (about 10 minutes after the switch), otherwise its saved image is deployed again without rebuilding |
 | Restart after changing env vars | **Restart** |
 | Stop a build | **Cancel** |
 | Read a finished build's output | **View build log** on the deployment page |
