@@ -1310,6 +1310,9 @@ class _FakeAsyncRedis:
     async def getdel(self, key):
         return self.kv.pop(key, None)
 
+    async def lrange(self, key, start, end):
+        return list(self.kv.get(key, []))
+
     def pubsub(self):
         self.pubsubs.append(_FakePubSub(self))
         return self.pubsubs[-1]
@@ -1370,6 +1373,35 @@ def test_logs_socket_forwards_each_line(live):
         ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
         assert [ws.receive_text(), ws.receive_text()] == ["Step 1/2", "Step 2/2"]
     assert live.redis.pubsubs[0].closed
+
+
+def _entry(n, line):
+    return json.dumps({"n": n, "line": line})
+
+
+def test_logs_socket_sends_the_build_so_far_then_new_lines_once(live):
+    live.redis.kv["shipzen:logbuf:d-live"] = [_entry(1, "Cloning"), _entry(2, "Step 1/2")]
+    # Line 2 was published after the socket subscribed and is also kept: sent once.
+    live.redis.published["shipzen:logs:d-live"] = [_entry(2, "Step 1/2"), _entry(3, "Step 2/2"), "old worker line"]
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/logs") as ws:
+        ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
+        assert [ws.receive_text() for _ in range(4)] == ["Cloning", "Step 1/2", "Step 2/2", "old worker line"]
+
+
+def test_log_stream_sends_the_build_so_far_then_new_lines_once(live):
+    class _Polling(_FakePubSub):
+        async def get_message(self, ignore_subscribe_messages=True, timeout=1.0):
+            queued = self.redis.published.get("shipzen:logs:d-live", [])
+            if queued:
+                return {"type": "message", "data": queued.pop(0)}
+            live.env.stubs.set("time", SimpleNamespace(time=lambda: float("inf")))  # end the stream
+            return None
+    live.redis.pubsub = lambda: _Polling(live.redis)
+    live.redis.kv["shipzen:logbuf:d-live"] = [_entry(1, "Cloning")]
+    live.redis.published["shipzen:logs:d-live"] = [_entry(1, "Cloning"), _entry(2, "Step 1/2")]
+    r = live.env.client.get(f"/projects/{live.pid}/deployments/d-live/logs/stream")
+    assert r.status_code == 200
+    assert r.text == "data: Cloning\n\ndata: Step 1/2\n\n"
 
 
 def test_a_socket_ticket_works_once(live):

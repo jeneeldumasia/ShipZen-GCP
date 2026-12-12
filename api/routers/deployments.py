@@ -585,6 +585,31 @@ async def websocket_deployment_status(websocket: WebSocket, project_id: str, dep
         await pubsub.close()
 
 
+def _log_entry(data):
+    """(sequence number, text) of a published build-log line; older workers sent bare text."""
+    try:
+        entry = json.loads(data)
+        if isinstance(entry, dict) and "line" in entry:
+            return entry.get("n"), entry["line"]
+    except (TypeError, ValueError):
+        pass
+    return None, data
+
+
+async def _log_backlog(pubsub, deployment_id: str):
+    """Subscribe, then read the lines kept so far: [(n, text)], oldest first.
+
+    Subscribing first means no line is missed between the two; the caller
+    skips published lines whose number it has already sent.
+    """
+    await pubsub.subscribe(f"shipzen:logs:{deployment_id}")
+    try:
+        kept = await _aioredis_client.lrange(f"shipzen:logbuf:{deployment_id}", 0, -1)
+    except Exception:
+        kept = []
+    return [_log_entry(e) for e in kept]
+
+
 @router.get("/projects/{project_id}/deployments/{deployment_id}/logs/stream", tags=["Deployments"])
 @limiter.limit("30/minute")
 async def stream_logs(request: Request, project_id: str, deployment_id: str,
@@ -592,15 +617,21 @@ async def stream_logs(request: Request, project_id: str, deployment_id: str,
 
     async def event_stream():
         pubsub = _aioredis_client.pubsub()
-        await pubsub.subscribe(f"shipzen:logs:{deployment_id}")
         try:
+            last = 0
+            for n, line in await _log_backlog(pubsub, deployment_id):
+                last = max(last, n or 0)
+                yield f"data: {line}\n\n"
             deadline = time.time() + 300  # 5 minute max SSE session
             # listen() blocks until a message arrives, so the deadline was never
             # checked on a quiet stream. Poll with a timeout instead.
             while time.time() < deadline:
                 message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                 if message and message["type"] == "message":
-                    yield f"data: {message['data']}\n\n"
+                    n, line = _log_entry(message["data"])
+                    if n is not None and n <= last:
+                        continue
+                    yield f"data: {line}\n\n"
         finally:
             await pubsub.unsubscribe()
             await pubsub.close()
@@ -620,22 +651,29 @@ async def websocket_deployment_logs(
 ):
     """
     WebSocket endpoint for live build log streaming.
-    Subscribes to the Redis Pub/Sub channel `shipzen:logs:{deployment_id}`
-    and forwards each line to the connected client as plain text.
+    Sends the lines the worker kept so far (shipzen:logbuf:{deployment_id}),
+    then forwards each new line published on `shipzen:logs:{deployment_id}`,
+    as plain text.
     """
     user = await _ws_open_for(websocket, project_id, deployment_id)
     if user is None:
         return
 
     pubsub = _aioredis_client.pubsub()
-    await pubsub.subscribe(f"shipzen:logs:{deployment_id}")
 
     ping_task = lifetime = None
     try:
+        last = 0
+        for n, line in await _log_backlog(pubsub, deployment_id):
+            last = max(last, n or 0)
+            await websocket.send_text(line)
         ping_task, lifetime = _keepalive(websocket, lambda: websocket.send_text("ping"))
         async for message in pubsub.listen():
             if message["type"] == "message":
-                await websocket.send_text(message["data"])
+                n, line = _log_entry(message["data"])
+                if n is not None and n <= last:
+                    continue  # already sent from the kept lines
+                await websocket.send_text(line)
     except WebSocketDisconnect:
         logger.info(f"Log WS disconnected for {deployment_id}")
     except Exception as e:
