@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Lock, Plus, Trash2, RefreshCw } from "lucide-react";
+import { Lock, Plus, Trash2, RefreshCw, ClipboardPaste } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { parseDotenv } from "@/lib/dotenv";
 
 export function EnvVars({ projectId }: { projectId: string }) {
   const [keys, setKeys] = useState<string[]>([]);
@@ -15,6 +16,33 @@ export function EnvVars({ projectId }: { projectId: string }) {
   // Env changes reach pods when they start: offer to apply them right away.
   const [pending, setPending] = useState(false);
   const [applying, setApplying] = useState(false);
+  // Paste a whole .env file instead of adding keys one by one.
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [importing, setImporting] = useState(false);
+  const parsed = pasting && pasted.trim() ? parseDotenv(pasted) : null;
+  const parsedKeys = parsed ? Object.keys(parsed.vars) : [];
+
+  async function handleImport() {
+    if (!parsed || parsedKeys.length === 0) return;
+    setImporting(true);
+    try {
+      const res = await api.env.import(projectId, parsed.vars);
+      const parts = [
+        res.added.length ? `${res.added.length} added` : "",
+        res.updated.length ? `${res.updated.length} updated` : "",
+      ].filter(Boolean);
+      toast.success(`Imported: ${parts.join(", ")}`);
+      setPasted("");
+      setPasting(false);
+      await loadKeys();
+      setPending(true);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not import the variables");
+    } finally {
+      setImporting(false);
+    }
+  }
 
   async function applyNow() {
     setApplying(true);
@@ -55,8 +83,8 @@ export function EnvVars({ projectId }: { projectId: string }) {
       await loadKeys();
       setPending(true);
       toast.success("Environment variable saved");
-    } catch {
-      toast.error("Failed to save environment variable");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to save environment variable");
     } finally {
       setSaving(false);
     }
@@ -80,6 +108,15 @@ export function EnvVars({ projectId }: { projectId: string }) {
       <div className="px-6 py-4 border-b border-canvas-border flex items-center gap-2">
         <Lock size={16} className="text-text-secondary" />
         <h2 className="text-sm font-semibold text-text-primary">Environment Variables</h2>
+        <button
+          type="button"
+          onClick={() => setPasting(p => !p)}
+          aria-expanded={pasting}
+          className="ml-auto btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
+        >
+          <ClipboardPaste size={13} />
+          {pasting ? "Close" : "Paste .env"}
+        </button>
       </div>
 
       <div className="p-6">
@@ -89,6 +126,49 @@ export function EnvVars({ projectId }: { projectId: string }) {
             <button onClick={applyNow} disabled={applying} className="btn-primary py-1.5 text-xs disabled:opacity-50">
               {applying ? <RefreshCw size={14} className="animate-spin" /> : null}
               Apply now
+            </button>
+          </div>
+        )}
+        {pasting && (
+          <div className="mb-6 space-y-3">
+            <label htmlFor="env-paste" className="block text-xs font-medium text-text-secondary">
+              Paste the contents of a .env file. Existing keys with the same name are replaced; others stay.
+            </label>
+            <textarea
+              id="env-paste"
+              value={pasted}
+              onChange={e => setPasted(e.target.value)}
+              rows={6}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={"DATABASE_URL=postgres://...\nAPI_KEY=..."}
+              className="w-full bg-black/5 dark:bg-white/5 border border-canvas-border rounded px-3 py-2 text-xs font-mono focus:outline-none focus:border-brand"
+            />
+            {parsed && (
+              <div className="text-xs text-text-secondary space-y-1">
+                <p>
+                  {parsedKeys.length === 0
+                    ? "No variables found yet."
+                    : `${parsedKeys.length} variable${parsedKeys.length === 1 ? "" : "s"} ready: ${parsedKeys.slice(0, 8).join(", ")}${parsedKeys.length > 8 ? ", …" : ""}`}
+                </p>
+                {parsed.problems.length > 0 && (
+                  <ul className="text-amber-600 dark:text-amber-400">
+                    {parsed.problems.slice(0, 5).map(p => (
+                      <li key={p.line}>Line {p.line} skipped: {p.reason}</li>
+                    ))}
+                    {parsed.problems.length > 5 && <li>…and {parsed.problems.length - 5} more lines skipped</li>}
+                  </ul>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleImport}
+              disabled={importing || parsedKeys.length === 0}
+              className="btn-primary disabled:opacity-50 py-2 text-sm"
+            >
+              {importing ? <RefreshCw size={16} className="animate-spin" /> : <ClipboardPaste size={16} />}
+              Import {parsedKeys.length || ""} variable{parsedKeys.length === 1 ? "" : "s"}
             </button>
           </div>
         )}

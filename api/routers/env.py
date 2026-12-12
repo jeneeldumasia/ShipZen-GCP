@@ -8,6 +8,7 @@ Every change is written to the audit log.
 import datetime
 import functools
 import inspect
+import json
 import logging
 import time
 
@@ -50,6 +51,47 @@ class PutEnvVarRequest(BaseModel):
 
 # Same shape and rules; kept as a name for the /secrets endpoints.
 PutSecretRequest = PutEnvVarRequest
+
+# All of a project's variables live in one Secret Manager secret, whose
+# payload can't exceed 64 KiB. Past that, saving failed with a bare 500.
+_ENV_TOTAL_MAX = 64 * 1024
+_ENV_IMPORT_MAX_KEYS = 200
+
+
+class ImportEnvRequest(BaseModel):
+    """Several variables at once, e.g. from a pasted .env file."""
+    vars: dict[str, str]
+
+    @field_validator('vars')
+    @classmethod
+    def validate_vars(cls, v: dict) -> dict:
+        if not v:
+            raise ValueError("no variables to import")
+        if len(v) > _ENV_IMPORT_MAX_KEYS:
+            raise ValueError(f"at most {_ENV_IMPORT_MAX_KEYS} variables at a time")
+        bad = sorted(k for k in v if not _ENV_KEY_RE.match(k))
+        if bad:
+            raise ValueError("not valid variable names (uppercase letters, digits and underscores, "
+                             f"not starting with a digit): {', '.join(bad[:5])}")
+        big = sorted(k for k, val in v.items() if len(val.encode('utf-8')) > _ENV_VALUE_MAX)
+        if big:
+            raise ValueError(f"values over 32 KB: {', '.join(big[:5])}")
+        return v
+
+
+def _check_total_size(values: dict) -> None:
+    if len(json.dumps(values).encode("utf-8")) > _ENV_TOTAL_MAX:
+        raise HTTPException(status_code=413, detail="A project's variables together must stay under 64 KB. "
+                                                    "Remove some, or keep large values elsewhere.")
+
+
+def _load_or_empty(project_id: str) -> dict:
+    try:
+        return load_env(project_id)
+    except Exception as e:
+        if not is_not_found(e):
+            raise
+        return {}
 
 
 def _serialized(endpoint):
@@ -101,12 +143,46 @@ def put_env_var(request: Request, project_id: str, body: PutEnvVarRequest, proje
                 raise
             values = {}
         values[body.key] = body.value
+        _check_total_size(values)
         save_env(project['id'], values)
         _audit(project_id, current_user, "UPDATE_ENV", body.key)
         return {"message": "Updated successfully"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to update env var for {project_id}: {e}")
         raise HTTPException(status_code=500, detail="Failed to update env var")
+
+
+@router.post("/projects/{project_id}/env/import", tags=["Environment"])
+@limiter.limit("10/minute")
+@_serialized
+def import_env_vars(request: Request, project_id: str, body: ImportEnvRequest,
+                    project: dict = Depends(verify_project_write_access),
+                    current_user: User = Depends(get_current_user)):
+    """Add or update several variables in one change (one new secret version).
+
+    Keys not in the request are left alone. The audit entry lists the key names,
+    never the values.
+    """
+    try:
+        values = _load_or_empty(project['id'])
+    except Exception as e:
+        logger.error(f"Failed to fetch env vars for import into {project_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to import env vars")
+    added = sorted(k for k in body.vars if k not in values)
+    updated = sorted(k for k in body.vars if k in values)
+    values.update(body.vars)
+    _check_total_size(values)
+    try:
+        save_env(project['id'], values)
+    except Exception as e:
+        logger.error(f"Failed to import env vars for {project_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to import env vars")
+    log_audit_event(project_id=project_id, user_id=current_user.user_id, action="IMPORT_ENV",
+                    resource_type="project", resource_id=project_id,
+                    details={"added": added, "updated": updated})
+    return {"added": added, "updated": updated}
 
 
 @router.delete("/projects/{project_id}/env/{key}", tags=["Environment"])
@@ -156,6 +232,7 @@ def put_secret(request: Request, project_id: str, body: PutSecretRequest, projec
         values = {}
 
     values[body.key] = body.value
+    _check_total_size(values)
     try:
         save_env(project['id'], values)
     except Exception as e:

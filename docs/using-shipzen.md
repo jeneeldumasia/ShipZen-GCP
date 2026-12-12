@@ -91,7 +91,10 @@ is the release-URL shape: a hyphen as the 9th character.
 
 - **Environment variables and secrets**: project → Environment. Values are
   stored in Google Secret Manager, never in ShipZen's database, and reach your
-  app as normal environment variables on the next deploy or restart.
+  app as normal environment variables on the next deploy or restart. To add
+  many at once, use **Paste .env** and paste the file: lines that can't be read
+  are listed and skipped, keys you already have are replaced, and the rest stay.
+  All of a project's variables together must stay under 64 KB.
 - **Members**: project → Members (owners and platform admins). Owners and editors can deploy
   and change settings; viewers can only look. Add people by the email on their
   ShipZen account (capitals don't matter), switch a member between editor and

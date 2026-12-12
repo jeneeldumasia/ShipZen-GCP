@@ -63,6 +63,7 @@ test("activity entries read as sentences", () => {
   assert.equal(describeAudit({ action: "TRANSFER_OWNERSHIP", details: { email: "a@b.co" } }), "handed the project to a@b.co");
   assert.equal(describeAudit({ action: "SET_BRANCH", details: { branch: "dev", from: "main" } }), "set pushes to dev to deploy automatically");
   assert.equal(describeAudit({ action: "UPDATE_MEMBER_ROLE", details: { email: "a@b.co", from: "viewer", role: "editor" } }), "made a@b.co an editor");
+  assert.equal(describeAudit({ action: "IMPORT_ENV", details: { added: ["A", "B"], updated: ["C"] } }), "imported 3 variables from a .env file");
   assert.equal(describeAudit({ action: "WEBHOOK_DEPLOY", details: { branch: "dev" } }), "deployed a push to dev");
   assert.equal(describeAudit({ action: "PREVIEW_DEPLOY", details: { pr_number: 12 } }), "started a preview for pull request #12");
   assert.equal(describeAudit({ action: "UPDATE_SECRET", details: { key: "DB_URL" } }), "set the secret DB_URL");
