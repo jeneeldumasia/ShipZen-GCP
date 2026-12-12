@@ -116,6 +116,9 @@ export interface Project {
   owner_email?: string | null;
   webhook_secret?: string;
   deployments_count?: number;
+  // GET /projects only: the newest production deployment's state, null when none.
+  latest_deployment_state?: Deployment["state"] | null;
+  latest_deployment_at?: string | null;
   subdomain?: string | null;
   instance_size?: InstanceSize;
   min_instances?: number;
@@ -133,6 +136,18 @@ export interface ProjectMember {
   user_id: string;
   email: string | null;
   role: "owner" | "editor" | "viewer";
+}
+
+/** The one state a project list shows: the project's own status until it is
+ *  Ready (its namespace exists), then the state of its app's newest deployment. */
+export function projectHeadline(p: Pick<Project, "status" | "latest_deployment_state">): string {
+  if (p.status !== "Ready") return p.status;
+  return p.latest_deployment_state ?? "Ready";
+}
+
+/** Still setting up, failed to set up, or its newest deployment failed. */
+export function needsAttention(p: Pick<Project, "status" | "latest_deployment_state">): boolean {
+  return p.status !== "Ready" || p.latest_deployment_state === "Failed";
 }
 
 /** Owners, editors and admins may deploy; viewers only read. */
