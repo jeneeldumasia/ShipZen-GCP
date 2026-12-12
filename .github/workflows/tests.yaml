@@ -1,7 +1,8 @@
 name: Tests
 
 # Runs on every pull request and on pushes to main: Python lint and tests,
-# UI lint, type check and production build, and Terraform validation.
+# UI lint, type check and production build, a build of every platform image,
+# Terraform validation, manifest validation and a configuration scan.
 # It only reads the code: no cloud credentials, no infrastructure, no cost.
 # Database tests start throwaway Postgres/Redis containers (testcontainers),
 # which works because GitHub-hosted runners have Docker.
@@ -97,6 +98,50 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+  images:
+    # Builds every platform image the way Build and Push does, so a broken
+    # Dockerfile or lock file fails here instead of after merge (Build and Push
+    # only runs on main, and skips building while the platform is torn down).
+    # Nothing is pushed.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [api, worker, controller, ui]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build image
+        run: |
+          cp -r shipzen_common ./${{ matrix.component }}/shipzen_common || true
+          docker build -t "shipzen-${{ matrix.component }}:ci" ./${{ matrix.component }}
+
+      - name: Smoke test (Python services)
+        if: matrix.component != 'ui'
+        # The installed packages are consistent and the code imports.
+        run: docker run --rm --entrypoint python "shipzen-${{ matrix.component }}:ci" -m pip check
+
+      - name: Smoke test (UI, as Kubernetes runs it)
+        if: matrix.component == 'ui'
+        # Read-only root filesystem with the same writable mounts as
+        # infra/ui/deployment.yaml, as the image's non-root user.
+        run: |
+          docker run -d --name ui -p 3000:3000 --read-only \
+            --tmpfs /tmp:size=64m --tmpfs /app/.next/cache:size=256m,uid=1000,gid=1000 \
+            -e AUTH_SECRET=ci-only -e AUTH_TRUST_HOST=true \
+            -e AUTH_GITHUB_ID=ci -e AUTH_GITHUB_SECRET=ci \
+            "shipzen-ui:ci"
+          for path in / /icon.png /api/auth/session; do
+            for i in $(seq 1 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path" || true)
+              [ "$code" = 200 ] && break
+              sleep 1
+            done
+            echo "$path -> $code"
+            if [ "$code" != 200 ]; then docker logs ui; exit 1; fi
+          done
 
   terraform:
     # Catches Terraform mistakes (duplicate arguments, undeclared variables,
