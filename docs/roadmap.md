@@ -16,4 +16,3 @@ What's open, most important first. Done items are deleted, not ticked:
 ## Product
 6. **Custom domains** for user apps.
 7. **Opt-in app metrics.** Scrape `/metrics` only for apps that declare it (for example in `shipzen.yaml`), so apps without it don't raise "can't reach" alarms.
-8. **Invitation emails.** Invitations work today, but the admin has to tell the person; send them a link.

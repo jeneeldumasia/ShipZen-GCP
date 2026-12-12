@@ -1,4 +1,5 @@
-"""Email notifications about deployments, sent with Resend (https://resend.com).
+"""Email notifications about deployments, and invitation emails, sent with
+Resend (https://resend.com).
 
 Recipients: the project's owners and editors who haven't turned emails off,
 at their GitHub-verified address (users.email). Without RESEND_API_KEY nothing
@@ -119,3 +120,34 @@ def notify_deployment(conn, redis_client, deployment_id: str, event: str, detail
         _in_background(send_email, to, subject, text, html_body)
     except Exception as e:
         logger.warning(f"Could not prepare the {event} email for {deployment_id}: {type(e).__name__}")
+
+
+def compose_invitation(role: str, expires_at=None) -> tuple[str, str, str]:
+    """(subject, text, html) for an invitation to ShipZen."""
+    what = "ShipZen, as a platform admin" if role == "admin" else "ShipZen"
+    lines = [f"You've been invited to {what}.",
+             "",
+             f"Sign in with GitHub at {UI_URL}. Use a GitHub account that has this email "
+             "address verified, so ShipZen can match it to your invitation."]
+    if expires_at is not None:
+        when = expires_at.strftime("%d %B %Y") if hasattr(expires_at, "strftime") else str(expires_at)
+        lines.append(f"The invitation is valid until {when}.")
+    lines += ["", "If you weren't expecting this, you can ignore this email."]
+    text = "\n".join(lines)
+    html_body = ("<div style=\"font-family:system-ui,sans-serif;font-size:14px;line-height:1.5\">"
+                 + "<br>".join(html.escape(line) for line in lines[:2])
+                 + f"<p><a href=\"{html.escape(UI_URL)}\">Sign in to ShipZen</a></p>"
+                 + "<br>".join(html.escape(line) for line in lines[2:])
+                 + "</div>")
+    return "You're invited to ShipZen", text, html_body
+
+
+def send_invitation(email: str, role: str, expires_at=None) -> bool:
+    """Email an invitation. True only if Resend accepted it; never raises."""
+    if not email or not _api_key():
+        return False
+    try:
+        return send_email([email], *compose_invitation(role, expires_at))
+    except Exception as e:
+        logger.warning(f"Could not send the invitation email: {type(e).__name__}")
+        return False

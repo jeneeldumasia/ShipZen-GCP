@@ -97,7 +97,11 @@ deployment ID, or leave it empty for the newest build. It prints the stored log
 **Let someone in** (no redeploy). Admin console → **Invitations**: enter their
 GitHub login (or the verified primary email on their GitHub account), pick
 User or Admin, and how long they have to accept. They can sign in straight away;
-the first sign-in accepts the invitation and it stays their access. **Revoke**
+the first sign-in accepts the invitation and it stays their access. An invitation
+by email address is also emailed to them with the sign-in link when email is set
+up (the `resend_api_key` field of the `shipzen-telegram` secret, which the API
+now reads too); otherwise, and for a GitHub login, the page offers the link to
+copy and send them. **Revoke**
 removes it, and their access, immediately. Logins in `ALLOWED_GITHUB_USERS`
 (`infra/api/deployment.yaml`, `infra/ui/deployment.yaml`) still work as before.
 

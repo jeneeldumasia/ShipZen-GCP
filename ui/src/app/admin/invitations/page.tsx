@@ -35,12 +35,23 @@ export default function AdminInvitationsPage() {
     if (!value) return;
     setBusy(true);
     try {
-      await api.admin.createInvitation({
+      const inv = await api.admin.createInvitation({
         ...(value.includes("@") && !value.startsWith("@") ? { email: value } : { github_login: value.replace(/^@/, "") }),
         role,
         expires_in_days: days === "never" ? null : Number(days),
       });
-      toast.success(`Invited ${value}`);
+      if (inv.emailed) {
+        toast.success(`Invited ${value}`, { description: "They've been emailed a link to sign in." });
+      } else {
+        // No email was sent (a GitHub login, or email isn't set up): the admin
+        // has to pass the link on, so make that easy.
+        const link = window.location.origin;
+        toast.success(`Invited ${value}`, {
+          description: `Let them know they can sign in with GitHub at ${link}`,
+          action: { label: "Copy link", onClick: () => { navigator.clipboard?.writeText(link); } },
+          duration: 15000,
+        });
+      }
       setWho("");
       setRole("user");
       await load();
