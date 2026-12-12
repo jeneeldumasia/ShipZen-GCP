@@ -274,6 +274,10 @@ export default function NewDeploymentPage() {
                   onChange={e => setPort(Number(e.target.value))}
                   className="input w-32"
                 />
+                <p className="text-xs text-text-secondary mt-1.5">
+                  The port your app listens on. Defaults to 8080.
+                  Can also be set via <code className="bg-canvas-border px-1 rounded">shipzen.yaml</code> in your repo.
+                </p>
                 <label htmlFor="deploy-build-folder" className="block text-sm font-medium text-text-primary mb-1.5 mt-4">Build folder</label>
                 <input
                   id="deploy-build-folder"
@@ -286,10 +290,6 @@ export default function NewDeploymentPage() {
                 />
                 <p className="text-xs text-text-secondary mt-1.5">
                   For monorepos: the folder with your app, like <code className="bg-canvas-border px-1 rounded">apps/web</code>. Kept for later pushes and previews.
-                </p>
-                <p className="text-xs text-text-secondary mt-1.5">
-                  The port your app listens on. Defaults to 8080.
-                  Can also be set via <code className="bg-canvas-border px-1 rounded">shipzen.yaml</code> in your repo.
                 </p>
               </div>
             </div>
@@ -306,7 +306,7 @@ export default function NewDeploymentPage() {
                 "Build it in a sandbox: your Dockerfile with Kaniko, otherwise Nixpacks",
                 "Push the image to staging, then promote it by digest",
                 "Commit the release to GitOps; ArgoCD starts it in your namespace",
-                "Route traffic via platform gateway",
+                "Once it passes its readiness checks, make it the live release; the previous one stays ready for Roll back",
               ].map((step, i) => (
                 <li key={i} className="flex items-center gap-2.5 text-xs text-brand/80">
                   <span className="w-4 h-4 rounded-full bg-brand/15 text-brand flex items-center justify-center font-semibold flex-shrink-0 text-[10px]">
