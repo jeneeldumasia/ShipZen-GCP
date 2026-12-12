@@ -63,8 +63,9 @@ def test_rate_limits_are_shared_through_redis(monkeypatch):
 
 def test_every_http_route_is_rate_limited():
     from fastapi.routing import APIRoute
+    from _component import all_routes
     limited = set(api.app.state.limiter._route_limits)
-    unlimited = [r.path for r in api.app.routes
+    unlimited = [r.path for r in all_routes(api.app)
                  if isinstance(r, APIRoute) and r.path != "/metrics"
                  and f"{r.endpoint.__module__}.{r.endpoint.__name__}" not in limited]
     assert unlimited == []

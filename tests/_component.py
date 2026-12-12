@@ -66,3 +66,19 @@ def postgres_available() -> bool:
         return True
     except Exception:
         return False
+
+
+def all_routes(app):
+    """Every route of a FastAPI app, in order.
+
+    FastAPI 0.137+ keeps an included router as one entry of app.routes and its
+    routes under it (original_router); older versions copied them up.
+    """
+    todo = list(app.routes)
+    while todo:
+        route = todo.pop(0)
+        inner = getattr(route, "original_router", None)
+        if inner is not None:
+            todo[:0] = list(inner.routes)
+            continue
+        yield route

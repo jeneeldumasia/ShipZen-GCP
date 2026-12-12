@@ -23,7 +23,7 @@ from fastapi import HTTPException
 from fastapi.routing import APIRoute, APIWebSocketRoute
 from fastapi.testclient import TestClient
 
-from _component import ROOT, load
+from _component import ROOT, all_routes, load
 from _docker import is_docker_running
 
 api = load("api")
@@ -77,7 +77,7 @@ EXPECTED_ROUTES = {
 
 def _routes():
     found = set()
-    for r in app.routes:
+    for r in all_routes(app):
         if isinstance(r, APIWebSocketRoute):
             found.add(("WS", r.path))
         elif isinstance(r, APIRoute):
@@ -98,7 +98,7 @@ def _api_module_dicts():
     it, so they keep working when code moves between modules.
     """
     seen, out, todo = set(), [], []
-    for r in app.routes:
+    for r in all_routes(app):
         fn = getattr(r, "endpoint", None)
         if fn is not None:
             todo.append(fn)
