@@ -8,6 +8,7 @@ are kept where the lesson still applies.
 
 | Problem | Cause | Fix |
 |---|---|---|
+| Grafana said "Dashboard not found" after sign-in, though the ShipZen dashboards existed | `default_home_dashboard_path` pointed at `/tmp/dashboards/ShipZen/...`, but with `defaultFolderName: Other` the sidecar writes to `/tmp/dashboards/Other/ShipZen/...`, so the home page failed | Home path corrected; **Grafana Check** now also opens the home dashboard |
 | A second platform build after a rebuild would fail, and nothing would roll out | `shipzen-platform` got immutable tags, but Build and Push still pushed `:latest`, and the ArgoCD Application had no tag so pods ran `:latest` | Build and Push pushes only `sha-<commit>`, skips a tag that already exists, and scans with Trivy before the push; the Application's image override carries the tag from `infra/kustomization.yaml` |
 
 ## October 2026
