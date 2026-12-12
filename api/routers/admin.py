@@ -241,7 +241,7 @@ def delete_admin_invitation(request: Request, invitation_id: str,
 
 @router.get("/admin/audit-logs", tags=["Admin"])
 @limiter.limit("100/minute")
-def list_global_audit_logs(request: Request, limit: int = Query(50, le=200), current_user: User = Depends(get_current_user)):
+def list_global_audit_logs(request: Request, limit: int = Query(50, ge=1, le=200), current_user: User = Depends(get_current_user)):
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Forbidden")
     try:

@@ -1537,6 +1537,13 @@ def test_the_admin_audit_log_names_people_and_projects(env):
         "owner@example.com", _sql("SELECT name FROM projects WHERE id = %s", (pid,))[0][0], None)
 
 
+@pytest.mark.parametrize("path", ["/admin/audit-logs", "/admin/deployments", "/audit", "/projects"])
+@pytest.mark.parametrize("limit", [0, -1])
+def test_list_endpoints_reject_a_limit_below_one(env, path, limit):
+    env.as_user("admin")
+    assert env.client.get(path, params={"limit": limit}).status_code == 422
+
+
 def test_deploy_rejects_bad_branch_names(env):
     pid = _make_project(env)
     env.as_user("editor")
