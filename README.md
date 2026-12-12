@@ -40,7 +40,8 @@ networking, secrets, observability, cost control) is code in this repository.
 | 📬 **Reliable queue** | A transactional outbox feeds Redis Streams consumer groups, with retries and a dead-letter queue, so a deploy is never queued without being recorded. |
 | 🔐 **No long-lived credentials** | CI uses Workload Identity Federation, pods use GKE Workload Identity, Git access goes through a GitHub App, and secrets come from Secret Manager via External Secrets. |
 | 🎟️ **Invite-only access** | GitHub sign-in, limited to an allowlist plus invitations admins create and revoke from the console, with no redeploy. Grafana and ArgoCD can use GitHub sign-in too. |
-| 👀 **Pull-request previews** | PRs can get their own preview deployment, and a push to the tracked branch deploys automatically. |
+| 👀 **Pull-request previews** | PRs can get their own preview deployment, and a push to the tracked branch deploys automatically (unless the commit says `[skip deploy]`). |
+| 👥 **Built for teams** | Each project has owners, editors and viewers, an activity log, and deploy emails. Variables can be pasted from a `.env` file, and a project can be handed to another member. |
 | 📊 **Readable monitoring** | Grafana dashboards generated from code, logs per app (Loki), and alerts to Telegram, with email as an optional second channel. |
 | 💸 **Costs nothing when idle** | Everything is Terraform. The cluster tears itself down when unused ($0 while down) and rebuilds in about 20 minutes. |
 
