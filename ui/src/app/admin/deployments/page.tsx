@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Server } from "lucide-react";
-import { api, deploymentCursor, ADMIN_DEPLOYMENTS_PAGE_SIZE } from "@/lib/api";
+import { api, deploymentCursor, shownState, ADMIN_DEPLOYMENTS_PAGE_SIZE } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LocalTime } from "@/components/LocalTime";
 
@@ -66,7 +66,7 @@ export default async function AdminDeploymentsPage({
                 </td>
                 <td className="px-6 py-4 font-mono text-xs text-brand">{d.owner_email || "Unknown"}</td>
                 <td className="px-6 py-4">
-                  <StatusBadge status={d.state} />
+                  <StatusBadge status={shownState(d)} />
                   {d.state === "Failed" && d.last_error && (
                     <div className="text-xs text-red-500 mt-1 truncate max-w-[200px]" title={d.last_error}>
                       {d.last_error}

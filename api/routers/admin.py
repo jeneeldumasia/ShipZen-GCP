@@ -271,7 +271,7 @@ def list_global_deployments(
 
     query = """
         SELECT d.deployment_id, d.project_id, d.repo_url, d.image_uri,
-               d.replicas, d.port, d.state, d.updated_at, d.last_error,
+               d.replicas, d.port, d.state, d.updated_at, d.last_error, d.kind,
                p.name AS project_name, p.namespace AS project_namespace,
                u.email AS owner_email
         FROM deployments d
