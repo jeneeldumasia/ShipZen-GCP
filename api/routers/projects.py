@@ -287,6 +287,10 @@ def set_project_branch(request: Request, project_id: str, body: SetBranchRequest
             cur.execute("UPDATE projects SET branch = %s WHERE id = %s AND deleted_at IS NULL RETURNING branch;",
                         (body.branch, project_id))
             row = cur.fetchone()
+            # A push to the old branch, saved until the current build finishes,
+            # would otherwise still deploy after the switch.
+            cur.execute("DELETE FROM pending_pushes WHERE project_id = %s AND branch <> %s;",
+                        (project_id, body.branch))
         conn.commit()
     if not row:
         raise HTTPException(status_code=404, detail="Project not found")
