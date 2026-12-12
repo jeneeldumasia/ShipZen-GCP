@@ -1508,3 +1508,21 @@ def test_the_project_counts_every_deployment_and_the_list_pages_through_them(env
     older = env.client.get(f"/projects/{pid}/deployments",
                            params={"cursor": f"{last['updated_at']}|{last['deployment_id']}"}).json()
     assert [d["deployment_id"] for d in older] == [f"dep-{i:02d}" for i in range(20, 25)]
+
+
+def test_the_project_list_shows_the_state_of_each_projects_newest_deployment(env):
+    """A Ready project only means its namespace exists; lists show whether the app is up."""
+    pid = _make_project(env)
+    quiet = _make_project(env, name="Quiet", namespace="quiet-ns")
+    rows = [("old", "Running", "production", 30), ("new", "Failed", "production", 10),
+            ("pr", "Running", "preview", 1)]  # a preview is never the app's state
+    for dep_id, state, kind, mins in rows:
+        _sql("INSERT INTO deployments (deployment_id, project_id, repo_url, port, state, kind, created_at) "
+             "VALUES (%s, %s, 'https://github.com/o/r', 8080, %s, %s, NOW() - make_interval(mins => %s))",
+             (dep_id, pid, state, kind, mins))
+    for role in ("viewer", "admin"):  # members and admins are listed by different queries
+        env.as_user(role)
+        listed = {p["id"]: p for p in env.client.get("/projects").json()}
+        assert listed[pid]["latest_deployment_state"] == "Failed", role
+        assert listed[pid]["latest_deployment_at"], role
+        assert listed[quiet]["latest_deployment_state"] is None, role

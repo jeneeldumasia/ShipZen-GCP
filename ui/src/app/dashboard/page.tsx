@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { api, Project } from "@/lib/api";
+import { api, needsAttention, projectHeadline, Project } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Greeting } from "./Greeting";
 
@@ -12,18 +12,19 @@ export default async function DashboardPage() {
   // shows instead of "no projects", which read as if they had been deleted.
   const projects: Project[] = await api.projects.list();
   
-  const allReady = projects.every(p => p.status === "Ready");
-  const notReadyCount = projects.filter(p => p.status !== "Ready").length;
+  // An app whose newest deploy failed needs attention too, even though its
+  // project is Ready: this used to say "All systems operational" then.
+  const attentionCount = projects.filter(needsAttention).length;
   
   let systemStatus = "Welcome to ShipZen.";
   if (projects.length > 0) {
     const hasDeployments = projects.some(p => p.deployments_count && p.deployments_count > 0);
     if (!hasDeployments) {
       systemStatus = "Ready for your first deployment.";
-    } else if (allReady) {
+    } else if (attentionCount === 0) {
       systemStatus = "All systems operational.";
     } else {
-      systemStatus = `${notReadyCount} project${notReadyCount > 1 ? 's' : ''} need${notReadyCount === 1 ? 's' : ''} attention.`;
+      systemStatus = `${attentionCount} project${attentionCount > 1 ? 's' : ''} need${attentionCount === 1 ? 's' : ''} attention.`;
     }
   }
 
@@ -67,7 +68,7 @@ export default async function DashboardPage() {
                 
                 <h2 className="text-3xl font-display font-bold text-text-primary tracking-tight mb-3 group-hover:text-brand transition-colors">{p.name}</h2>
                 <div className="flex items-center gap-3">
-                  <StatusBadge status={p.status} size="sm" />
+                  <StatusBadge status={projectHeadline(p)} size="sm" />
                   <span className="text-[10px] font-mono text-text-secondary uppercase tracking-widest">{p.namespace}</span>
                 </div>
               </Link>

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { ApiError, canManage, canWrite, isNotFound, k8sSlug } from "./api.ts";
+import { ApiError, canManage, canWrite, isNotFound, k8sSlug, needsAttention, projectHeadline } from "./api.ts";
 
 const fixture = JSON.parse(
   readFileSync(new URL("../../../tests/fixtures/slug-cases.json", import.meta.url), "utf8"),
@@ -40,4 +40,18 @@ test("only a 404 or 403 from the API counts as not found", () => {
   assert.equal(isNotFound(new ApiError("Unauthorized", 401)), false);
   assert.equal(isNotFound(new TypeError("fetch failed")), false);
   assert.equal(new ApiError("x", 404).message, "x");
+});
+
+test("a project list shows the project's status until it is Ready, then its app's", () => {
+  assert.equal(projectHeadline({ status: "Provisioning", latest_deployment_state: null }), "Provisioning");
+  assert.equal(projectHeadline({ status: "Failed", latest_deployment_state: "Running" }), "Failed");
+  assert.equal(projectHeadline({ status: "Ready", latest_deployment_state: "Building" }), "Building");
+  assert.equal(projectHeadline({ status: "Ready", latest_deployment_state: null }), "Ready");
+});
+
+test("a project whose newest deploy failed needs attention though it is Ready", () => {
+  assert.equal(needsAttention({ status: "Ready", latest_deployment_state: "Failed" }), true);
+  assert.equal(needsAttention({ status: "Provisioning", latest_deployment_state: null }), true);
+  assert.equal(needsAttention({ status: "Ready", latest_deployment_state: "Running" }), false);
+  assert.equal(needsAttention({ status: "Ready" }), false);
 });

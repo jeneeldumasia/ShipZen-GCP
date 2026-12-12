@@ -153,9 +153,16 @@ def list_projects(
                     cur.execute(
                         """
                         SELECT p.*, u.email as owner_email,
-                               (SELECT COUNT(*) FROM deployments d WHERE d.project_id = p.id) as deployments_count
+                               (SELECT COUNT(*) FROM deployments d WHERE d.project_id = p.id) as deployments_count,
+                               ld.state AS latest_deployment_state, ld.updated_at AS latest_deployment_at
                         FROM projects p
                         LEFT JOIN users u ON p.owner_id = u.id
+                        -- The newest production deployment: a Ready project only means its
+                        -- namespace exists; this says whether the app itself is up.
+                        LEFT JOIN LATERAL (
+                            SELECT d.state, d.updated_at FROM deployments d
+                            WHERE d.project_id = p.id AND COALESCE(d.kind, 'production') = 'production'
+                            ORDER BY d.created_at DESC, d.deployment_id DESC LIMIT 1) ld ON TRUE
                         WHERE p.deleted_at IS NULL 
                         ORDER BY p.created_at DESC
                         LIMIT %s OFFSET %s;
@@ -166,9 +173,16 @@ def list_projects(
                     cur.execute(
                         """
                         SELECT DISTINCT p.*, u.email as owner_email,
-                               (SELECT COUNT(*) FROM deployments d WHERE d.project_id = p.id) as deployments_count
+                               (SELECT COUNT(*) FROM deployments d WHERE d.project_id = p.id) as deployments_count,
+                               ld.state AS latest_deployment_state, ld.updated_at AS latest_deployment_at
                         FROM projects p
                         LEFT JOIN users u ON p.owner_id = u.id
+                        -- The newest production deployment: a Ready project only means its
+                        -- namespace exists; this says whether the app itself is up.
+                        LEFT JOIN LATERAL (
+                            SELECT d.state, d.updated_at FROM deployments d
+                            WHERE d.project_id = p.id AND COALESCE(d.kind, 'production') = 'production'
+                            ORDER BY d.created_at DESC, d.deployment_id DESC LIMIT 1) ld ON TRUE
                         LEFT JOIN project_members pm ON p.id = pm.project_id
                         WHERE p.deleted_at IS NULL 
                           AND (p.owner_id = %s OR pm.user_id = %s)

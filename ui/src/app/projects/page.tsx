@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus, FolderGit2, Clock } from "lucide-react";
-import { api, Project } from "@/lib/api";
+import { api, projectHeadline, Project } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
@@ -54,13 +54,17 @@ export default async function ProjectsPage() {
                       <p className="text-xs text-text-secondary mt-0.5">{p.namespace}</p>
                     </div>
                   </div>
-                  <StatusBadge status={p.status} />
+                  <StatusBadge status={projectHeadline(p)} />
                 </div>
                 
                 <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-text-secondary">
                   <div className="flex items-center gap-1.5">
                     <Clock size={13} className="text-text-secondary" />
-                    <span>Created {new Date(p.created_at).toLocaleDateString()}</span>
+                    <span>
+                      {p.latest_deployment_at
+                        ? `Last deploy ${new Date(p.latest_deployment_at).toLocaleDateString()}`
+                        : `Created ${new Date(p.created_at).toLocaleDateString()}`}
+                    </span>
                   </div>
                 </div>
               </div>
