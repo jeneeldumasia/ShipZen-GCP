@@ -136,3 +136,19 @@ CallMeBot, a free third-party service that stopped accepting new users.)
 **Cost.** One more bot token to keep secret. If Telegram is down, Alertmanager
 retries.
 
+## 15. Every change is checked before it merges, and versions are pinned
+**Decision.** Pull requests run Python lint and tests, UI lint, type check, unit
+tests and build, a build and smoke test of all four images, `terraform validate`,
+schema validation of every kustomization (kubeconform) and a Trivy configuration
+scan. On `main`, images are built only after the same checks pass. Python
+dependencies are hashed lock files generated with uv
+(`scripts/lock-python-deps.sh`), actions are pinned to commit SHAs, and
+Dependabot proposes only minor and patch versions.
+**Why.** The platform is torn down most of the time, so Build and Push usually
+skips building, and a broken Dockerfile, manifest or dependency used to surface
+only while bringing the platform back up. One did: the teardown kustomization
+couldn't render, so ArgoCD's teardown sync had been failing unnoticed.
+Unpinned `>=` requirements meant each build could install different code.
+**Cost.** CI takes a few minutes longer. Major upgrades (React, ESLint, the GCP
+actions) are done by hand, and Python upgrades are a re-run of the lock script.
+
