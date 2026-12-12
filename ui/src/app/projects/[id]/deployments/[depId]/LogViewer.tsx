@@ -92,7 +92,8 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
         setStatus("done");
       })
       .catch((err: Error) => {
-        setLines([`[error loading logs: ${err.message}]`]);
+        // Stored logs are deleted after 30 days.
+        setLines([err.message.endsWith("404") ? "[this build's log is no longer kept]" : `[error loading logs: ${err.message}]`]);
         setStatus("error");
       });
   }, [projectId, deploymentId, buildId]);

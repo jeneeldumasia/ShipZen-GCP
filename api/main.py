@@ -21,7 +21,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address  # noqa: F401 (tests patch it on main)
 
-from background import cache_eviction_listener, outbox_relay, pending_push_starter
+from background import build_log_retention, cache_eviction_listener, outbox_relay, pending_push_starter
 from database import get_connection, init_db
 from platform_clients import _aioredis_client, _redis_client
 from ratelimit import limiter
@@ -50,10 +50,12 @@ async def lifespan(app: FastAPI):
     task = asyncio.create_task(outbox_relay())
     evict_task = asyncio.create_task(cache_eviction_listener())
     push_task = asyncio.create_task(pending_push_starter())
+    retention_task = asyncio.create_task(build_log_retention())
     yield
     task.cancel()
     evict_task.cancel()
     push_task.cancel()
+    retention_task.cancel()
     try:
         await task
     except asyncio.CancelledError:
@@ -167,7 +169,7 @@ for _router in (projects.router, deployments.router, audit.router, env.router,
 # Names other code and the tests still import from main (they lived here
 # before the routers were split out).
 from auth import User, get_current_user  # noqa: E402,F401
-from background import _relay_outbox_once  # noqa: E402,F401
+from background import _forget_expired_build_logs_once, _relay_outbox_once  # noqa: E402,F401
 from platform_clients import _sm_client  # noqa: E402,F401
 from ratelimit import _user_id_or_ip  # noqa: E402,F401
 from routers.projects import (AddMemberRequest, AnalyzeRequest, CreateProjectRequest,  # noqa: E402,F401
