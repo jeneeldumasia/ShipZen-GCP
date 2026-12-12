@@ -4,6 +4,7 @@ import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock,
 import type { Metadata } from "next";
 import { api, Deployment, RollbackTarget, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound, projectAppUrl, shownState } from "@/lib/api";
 import { getProject } from "@/lib/cached";
+import { appDashboardUrl } from "@/lib/grafana";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MetricCard } from "@/components/MetricCard";
 import { EmptyState } from "@/components/EmptyState";
@@ -124,6 +125,14 @@ export default async function ProjectPage({ params, searchParams }: {
             className="inline-flex items-center gap-1.5 text-sm font-mono text-brand hover:text-brand-hover">
             {appUrl.replace("https://", "")}
             <ExternalLink size={13} aria-hidden="true" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        )}
+        {project.live_deployment_id && (
+          <a href={appDashboardUrl(project.namespace)} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-brand">
+            Logs and charts in Grafana
+            <ExternalLink size={12} aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         )}
