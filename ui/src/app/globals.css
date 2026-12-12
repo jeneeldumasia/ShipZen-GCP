@@ -1,36 +1,51 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Syne:wght@400..800&family=Geist:wght@100..900&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * ShipZen design tokens. Colours are RGB channel triples so Tailwind's
+ * opacity modifiers work (see tailwind.config.ts). Near-black and zinc greys
+ * with one accent, orange.
+ */
 @layer base {
   :root {
-    --canvas-bg: #ffffff;
-    --canvas-card: transparent;
-    --canvas-border: rgba(0, 0, 0, 0.1);
-    
-    --brand-default: #000000;
-    --brand-hover: #333333;
-    
-    --text-primary: #000000;
-    --text-secondary: #777777;
-    --grid-line: rgba(0, 0, 0, 0.05);
+    --canvas-bg: 250 250 249;      /* page */
+    --canvas-card: 255 255 255;    /* cards, panels */
+    --canvas-raised: 244 244 245;  /* inputs, table heads, code */
+    --canvas-hover: 239 239 241;
+    --canvas-border: 228 228 231;
+    --sidebar-bg: 255 255 255;
+
+    --text-primary: 24 24 27;
+    --text-secondary: 82 82 91;
+    --text-muted: 140 140 150;
+
+    --brand: 234 88 12;            /* orange-600 */
+    --brand-hover: 194 65 12;
+    --brand-fg: 255 255 255;
+
+    --warning: #ea580c;
+    color-scheme: light;
   }
 
   .dark {
-    --canvas-bg: #000000;
-    --canvas-card: transparent;
-    --canvas-border: rgba(255, 255, 255, 0.1);
-    
-    --brand-default: #ffffff;
-    --brand-hover: #cccccc;
+    --canvas-bg: 9 9 11;
+    --canvas-card: 17 17 19;
+    --canvas-raised: 24 24 27;
+    --canvas-hover: 31 31 35;
+    --canvas-border: 39 39 42;
+    --sidebar-bg: 12 12 14;
 
-    --text-primary: #ffffff;
-    --text-secondary: #888888;
-    --grid-line: rgba(255, 255, 255, 0.05);
-    
-    --warning: #ea580c;
+    --text-primary: 244 244 245;
+    --text-secondary: 161 161 170;
+    --text-muted: 113 113 122;
+
+    --brand: 249 115 22;           /* orange-500 */
+    --brand-hover: 251 146 60;
+    --brand-fg: 255 255 255;
+
+    --warning: #fb923c;
+    color-scheme: dark;
   }
 
   *, *::before, *::after {
@@ -38,95 +53,112 @@
   }
 
   body {
-    font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
-    font-feature-settings: "cv11", "ss01";
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background-color: var(--canvas-bg);
-    color: var(--text-primary);
-    transition: background-color 0.3s ease, color 0.3s ease;
+    background-color: rgb(var(--canvas-bg));
+    color: rgb(var(--text-primary));
   }
 
-  /* Clean Solid Background */
+  ::selection {
+    background: rgb(var(--brand) / 0.25);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--brand) / 0.7);
+    outline-offset: 2px;
+  }
+
+  /* Page background: the canvas colour with a faint orange glow at the top. */
   .bg-mesh {
-    background-color: var(--canvas-bg);
+    background-color: rgb(var(--canvas-bg));
+    background-image: radial-gradient(1200px 400px at 60% -120px, rgb(var(--brand) / 0.07), transparent 70%);
+    background-attachment: fixed;
   }
 
-  /* Scrollbar styling */
-  ::-webkit-scrollbar        { width: 6px; height: 6px; }
+  ::-webkit-scrollbar        { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track  { background: transparent; }
-  ::-webkit-scrollbar-thumb  { background: var(--canvas-border); border-radius: 99px; }
-  ::-webkit-scrollbar-thumb:hover { background: var(--sidebar-text); }
+  ::-webkit-scrollbar-thumb  { background: rgb(var(--canvas-border)); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgb(var(--text-muted)); }
 }
 
 @layer components {
   /* Sidebar nav item */
   .nav-item {
-    @apply flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-sidebar-text
-           hover:bg-sidebar-hover hover:text-sidebar-heading transition-all duration-300 cursor-pointer;
+    @apply flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-text-secondary
+           hover:bg-canvas-hover hover:text-text-primary transition-colors duration-150;
   }
 
-  /* Light mode & Dark mode active — filled pill */
   .nav-item.active {
-    @apply shadow-md;
-    background-color: var(--sidebar-active);
-    color: var(--sidebar-active-text);
+    @apply bg-canvas-hover text-text-primary;
+    box-shadow: inset 2px 0 0 rgb(var(--brand));
   }
 
-  /* Transparent Card Container */
+  /* Surface: a bordered panel. */
   .card {
-    @apply bg-transparent border-none rounded-none shadow-none;
+    @apply bg-canvas-card border border-canvas-border rounded-xl shadow-card;
   }
 
-  /* Input base */
+  /* Panel header row inside a .card */
+  .card-header {
+    @apply flex items-center justify-between gap-3 px-5 py-4 border-b border-canvas-border;
+  }
+
   .input {
-    @apply w-full border border-canvas-border rounded-none px-3 py-2 text-sm
-           bg-transparent text-text-primary placeholder:text-text-secondary
-           focus:outline-none focus:ring-0 focus:border-brand
-           transition-colors duration-200;
+    @apply w-full border border-canvas-border rounded-lg px-3 py-2 text-sm
+           bg-canvas-card text-text-primary placeholder:text-text-muted shadow-sm
+           focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20
+           disabled:opacity-60 disabled:cursor-not-allowed
+           transition-[border-color,box-shadow] duration-150;
   }
-  
-  /* Primary Brutalist Button */
+
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 bg-brand text-canvas-bg text-sm font-bold uppercase tracking-widest px-5 py-2.5 rounded-none
-           border border-brand transition-all duration-[400ms] ease-[cubic-bezier(0.23,1,0.32,1)]
-           hover:bg-transparent hover:text-brand hover:-translate-y-0.5
-           disabled:opacity-40 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-fg
+           shadow-sm transition-colors duration-150
+           hover:bg-brand-hover
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-brand;
   }
 
-  /* Ghost button */
+  /* Neutral bordered button */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-canvas-border bg-canvas-card px-4 py-2 text-sm font-medium
+           text-text-primary shadow-sm transition-colors duration-150
+           hover:bg-canvas-hover
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 text-sm text-text-secondary hover:text-text-primary
-           border border-transparent hover:border-canvas-border px-4 py-2.5 rounded-none font-bold uppercase tracking-widest
-           transition-all duration-[400ms] ease-[cubic-bezier(0.23,1,0.32,1)] bg-transparent hover:-translate-y-0.5;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-text-secondary
+           transition-colors duration-150 hover:bg-canvas-hover hover:text-text-primary
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
-  /* Danger button */
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 text-sm text-red-500 hover:text-red-400 font-bold uppercase tracking-widest
-           border border-red-500 hover:bg-transparent px-4 py-2.5 rounded-none
-           transition-all duration-[400ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold
+           text-red-600 dark:text-red-400 transition-colors duration-150
+           hover:bg-red-500/15 hover:border-red-500/50
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
-  /* Table row */
   .table-row-hover {
-    @apply hover:bg-sidebar-hover transition-colors duration-200 cursor-pointer;
+    @apply hover:bg-canvas-hover/60 transition-colors duration-150 cursor-pointer;
   }
 
-  /* Section heading */
+  /* Small uppercase label above a group */
   .section-title {
-    @apply text-xs font-bold text-text-secondary uppercase tracking-widest px-3 mb-2;
-    font-family: "Syne", ui-sans-serif, system-ui, sans-serif;
+    @apply text-[11px] font-semibold text-text-muted uppercase tracking-wider px-3 mb-2;
   }
 
-  /* Status dot */
   .status-dot {
-    @apply w-2 h-2 rounded-full flex-shrink-0 shadow-sm;
+    @apply w-1.5 h-1.5 rounded-full flex-shrink-0;
   }
 
-  /* Metric tile - removed card background, just transparent text block */
   .metric-tile {
-    @apply flex flex-col gap-1 py-4 border-b border-canvas-border;
+    @apply flex flex-col gap-1 p-5 bg-canvas-card border border-canvas-border rounded-xl shadow-card;
+  }
+
+  .kbd {
+    @apply inline-flex items-center rounded border border-canvas-border bg-canvas-raised px-1.5 py-0.5 font-mono text-[10px] text-text-secondary;
   }
 }
 

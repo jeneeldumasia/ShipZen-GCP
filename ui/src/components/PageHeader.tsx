@@ -4,22 +4,26 @@ export function PageHeader({
   title,
   description,
   actions,
+  eyebrow,
   className,
 }: {
-  title: string;
+  title: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
+  /** Small line above the title, such as a back link. */
+  eyebrow?: React.ReactNode;
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-start justify-between gap-4 mb-8", className)}>
-      <div>
-        <h1 className="text-3xl font-display font-bold text-text-primary tracking-tight uppercase">{title}</h1>
+    <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-8", className)}>
+      <div className="min-w-0">
+        {eyebrow && <div className="mb-3">{eyebrow}</div>}
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-text-primary">{title}</h1>
         {description && (
-          <div className="text-sm text-text-secondary mt-2">{description}</div>
+          <div className="text-sm text-text-secondary mt-1.5">{description}</div>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2 flex-shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 flex-shrink-0">{actions}</div>}
     </div>
   );
 }

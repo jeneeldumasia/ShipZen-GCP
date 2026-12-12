@@ -14,7 +14,7 @@ export function PlatformBanner({ status }: { status: PlatformStatus | null }) {
   const a = status.announcement;
   const Icon = a ? ICONS[a.level] : Info;
   return (
-    <div className="w-full max-w-5xl space-y-2 mb-6 z-10 relative" role="status">
+    <div className="w-full space-y-2 mb-6 relative" role="status">
       {a && (
         <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${STYLES[a.level]}`}>
           <Icon size={16} className="mt-0.5 shrink-0" />

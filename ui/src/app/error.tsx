@@ -30,7 +30,7 @@ export default function Error({
       )}
       <button
         onClick={() => reset()}
-        className="mt-4 rounded-lg bg-canvas-border px-4 py-2 text-sm font-medium text-text-primary hover:bg-canvas-border/80 focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-canvas-bg transition-colors"
+        className="btn-secondary mt-4"
       >
         Try again
       </button>

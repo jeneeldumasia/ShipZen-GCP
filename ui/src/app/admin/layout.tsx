@@ -6,7 +6,7 @@ import { AdminSidebar } from "./AdminSidebar";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   if (!session) {
-    redirect("/login");
+    redirect("/");
   }
 
   const token = (session as { accessToken?: string }).accessToken;
@@ -30,14 +30,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="flex flex-col md:flex-row gap-8">
-      {/* Admin Sidebar */}
+    <div>
+      {/* Admin pages as tabs on small screens; the main sidebar lists them on large ones. */}
       <AdminSidebar />
-
-      {/* Admin Content */}
-      <div className="flex-1 min-w-0">
-        {children}
-      </div>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

@@ -78,7 +78,7 @@ export function VanityDomain({ projectId, initial }: { projectId: string; initia
               </span>
             )}
             {status === "live" && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Live</span>
+              <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Live</span>
             )}
             {(status === "pending" || status === null) && (
               <span className="inline-flex items-center gap-1 text-xs text-text-secondary">
@@ -103,7 +103,7 @@ export function VanityDomain({ projectId, initial }: { projectId: string; initia
             <label className="block text-xs font-medium text-text-secondary mb-1">
               {current ? "Change name" : "Choose a name"}
             </label>
-            <div className="flex items-center bg-black/5 dark:bg-white/5 border border-canvas-border rounded focus-within:border-brand">
+            <div className="flex items-center bg-canvas-raised border border-canvas-border rounded focus-within:border-brand">
               <span className="pl-3 text-sm text-text-secondary font-mono">https://</span>
               <input
                 type="text"
