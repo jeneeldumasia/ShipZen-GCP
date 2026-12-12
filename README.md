@@ -125,8 +125,14 @@ docker compose -f docker-compose.local.yml up
 
 ## How changes reach production
 
-Pull requests to `main` run the test suite and security scans. On merge, images build
-and roll out automatically and Kubernetes manifests sync through ArgoCD. Terraform
+Every pull request to `main` runs:
+
+- **Python:** flake8 and the pytest suite, installed from hashed lock files (and a check that the locks match `requirements.in`).
+- **UI:** ESLint, a TypeScript check and a production `next build`.
+- **Infrastructure:** `terraform validate` for both stacks, every kustomization rendered and checked against Kubernetes and CRD schemas (kubeconform), and a Trivy misconfiguration scan of Terraform, manifests and Dockerfiles.
+
+On merge, the tests run again; only then do images build, get scanned by Trivy and
+roll out, and Kubernetes manifests sync through ArgoCD. Terraform
 changes go out with the **Apply Infrastructure Changes** workflow, and infrastructure
 workflows only run when started by hand.
 
