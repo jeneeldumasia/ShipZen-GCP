@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  ApiError, auditActor, projectAppUrl, releaseUrl, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
+  ApiError, auditActor, projectAppUrl, releaseUrl, rollbackQuestion, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
 } from "./api.ts";
 
 const fixture = JSON.parse(
@@ -103,4 +103,14 @@ test("a project's app address: vanity name first, else the live release's", () =
   assert.equal(projectAppUrl(p, false, "shipzen.example.com"), null);
   assert.equal(projectAppUrl({ ...p, live_deployment_id: null }, true, "shipzen.example.com"), null);
   assert.equal(projectAppUrl(p, true, undefined), null);
+});
+
+test("the Roll back question names the release and says how long it takes", () => {
+  assert.equal(
+    rollbackQuestion({ deployment_id: "abcdef1234", commit_sha: "1234567890", commit_message: "Fix login\n\nbody",
+      created_at: null, instant: true }),
+    'Roll back to 1234567 "Fix login"? It\'s still running, so the switch is immediate.');
+  assert.match(
+    rollbackQuestion({ deployment_id: "abcdef1234", commit_sha: null, commit_message: null, created_at: null, instant: false }),
+    /^Roll back to release abcdef12\? Its image is deployed again without rebuilding/);
 });

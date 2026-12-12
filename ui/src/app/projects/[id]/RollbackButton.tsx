@@ -4,15 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, rollbackQuestion, RollbackTarget } from "@/lib/api";
 
 /** Go back to the previous working release (instant while it is still running). */
-export function RollbackButton({ projectId }: { projectId: string }) {
+export function RollbackButton({ projectId, target }: { projectId: string; target: RollbackTarget }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
   async function rollback() {
-    if (!confirm("Roll back to the previous working release?")) return;
+    if (!confirm(rollbackQuestion(target))) return;
     setLoading(true);
     try {
       const res = await api.projects.rollback(projectId);
@@ -31,7 +31,8 @@ export function RollbackButton({ projectId }: { projectId: string }) {
   }
 
   return (
-    <button onClick={rollback} disabled={loading} className="btn-ghost flex items-center gap-1.5 disabled:opacity-50">
+    <button onClick={rollback} disabled={loading} title={rollbackQuestion(target)}
+      className="btn-ghost flex items-center gap-1.5 disabled:opacity-50">
       <Undo2 size={15} /> {loading ? "Rolling back..." : "Roll back"}
     </button>
   );

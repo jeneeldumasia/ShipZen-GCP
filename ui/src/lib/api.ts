@@ -181,6 +181,25 @@ export interface AdminSummary {
   users: number;
 }
 
+export interface RollbackTarget {
+  deployment_id: string;
+  commit_sha: string | null;
+  commit_message: string | null;
+  created_at: string | null;
+  /** Still running in its grace period, so the switch back is immediate. */
+  instant: boolean;
+}
+
+/** The Roll back confirmation: which release it returns to and how. */
+export function rollbackQuestion(t: RollbackTarget): string {
+  const what = t.commit_sha
+    ? `${t.commit_sha.slice(0, 7)}${t.commit_message ? ` "${t.commit_message.split("\n")[0]}"` : ""}`
+    : `release ${t.deployment_id.slice(0, 8)}`;
+  return `Roll back to ${what}? ` + (t.instant
+    ? "It's still running, so the switch is immediate."
+    : "Its image is deployed again without rebuilding, which takes a minute or two.");
+}
+
 /** Projects per page on the project lists. */
 export const PROJECTS_PAGE_SIZE = 50;
 
@@ -399,6 +418,8 @@ export const api = {
       request<ProjectMember>(`/projects/${id}/members`, { method: "POST", body: JSON.stringify({ email, role }) }),
     removeMember: (id: string, userId: string) =>
       request<{ message: string }>(`/projects/${id}/members/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+    /** What Roll back would return to; 404 (ApiError) when there's nothing. */
+    rollbackTarget: (id: string) => request<RollbackTarget>(`/projects/${id}/rollback`),
     rollback: (id: string) =>
       request<{ message?: string; deployment_id: string; instant?: boolean }>(`/projects/${id}/rollback`, { method: "POST" }),
     setSubdomain: (id: string, subdomain: string | null) =>
