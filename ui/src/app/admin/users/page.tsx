@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { Shield, ShieldAlert, User as UserIcon } from "lucide-react";
 import { api, getBaseUrl } from "@/lib/api";
 import { SuspendButton } from "./SuspendButton";
+import { LocalTime } from "@/components/LocalTime";
 
 export const metadata = { title: "Users" };
 
@@ -62,7 +63,7 @@ export default async function AdminUsersPage() {
               <tr key={u.id} className="hover:bg-canvas-border/50 transition-colors">
                 <td className="px-6 py-4 font-mono text-xs">{u.id}</td>
                 <td className="px-6 py-4">{u.email || "No Email"}</td>
-                <td className="px-6 py-4">{new Date(u.created_at).toLocaleDateString()}</td>
+                <td className="px-6 py-4"><LocalTime iso={u.created_at} style="date" /></td>
                 <td className="px-6 py-4">
                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
                     u.role === "admin" ? "bg-red-500/20 text-red-600 dark:text-red-400" : "bg-canvas-border text-text-secondary"
@@ -75,7 +76,7 @@ export default async function AdminUsersPage() {
                   {u.suspended_at ? (
                     <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-red-500/15 text-red-600 dark:text-red-400"
                       title={u.suspended_reason || undefined}>
-                      Suspended {new Date(u.suspended_at).toLocaleDateString()}
+                      Suspended <LocalTime iso={u.suspended_at} style="date" />
                     </span>
                   ) : (
                     <span className="text-xs text-text-secondary">Active</span>

@@ -19,6 +19,7 @@ import { RollbackButton } from "./RollbackButton";
 import { Members } from "./Members";
 import { Activity } from "./Activity";
 import { Suspense } from "react";
+import { LocalTime } from "@/components/LocalTime";
 
 function describeTrigger(t: string): string {
   if (t === "push") return "push";
@@ -93,7 +94,7 @@ export default async function ProjectPage({ params, searchParams }: {
             <code className="text-xs bg-black/5 dark:bg-white/5 text-text-secondary px-2 py-0.5 rounded font-mono">{project.namespace}</code>
             <span className="text-canvas-border">·</span>
             <span className="text-xs text-text-secondary">
-              Created {new Date(project.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+              Created <LocalTime iso={project.created_at} style="longdate" />
             </span>
           </span>
         }
@@ -208,7 +209,7 @@ export default async function ProjectPage({ params, searchParams }: {
                     <code className="text-xs bg-black/5 dark:bg-white/5 text-text-secondary px-1.5 py-0.5 rounded">{d.port}</code>
                   </td>
                   <td className="px-6 py-4 text-xs text-text-secondary">
-                    {new Date(d.updated_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    <LocalTime iso={d.updated_at} />
                   </td>
                   <td className="px-6 py-4 text-right">
                     <Link

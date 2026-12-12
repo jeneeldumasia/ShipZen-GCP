@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { History } from "lucide-react";
 import { api, auditActor, describeAudit, type AuditLog } from "@/lib/api";
+import { LocalTime } from "@/components/LocalTime";
 
 const ACTIVITY_SHOWN = 15;
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Who changed what on the project: deploys, rollbacks, variables, settings. */
 export async function Activity({ projectId }: { projectId: string }) {
@@ -40,7 +38,7 @@ export async function Activity({ projectId }: { projectId: string }) {
                   </Link>
                 )}
               </span>
-              <time dateTime={e.timestamp} className="text-xs text-text-secondary whitespace-nowrap">{when(e.timestamp)}</time>
+              <span className="text-xs text-text-secondary whitespace-nowrap"><LocalTime iso={e.timestamp} /></span>
             </li>
           ))}
         </ul>

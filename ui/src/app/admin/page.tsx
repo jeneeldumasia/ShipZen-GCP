@@ -5,6 +5,7 @@ import { PlatformControls } from "./PlatformControls";
 import { SessionCost } from "./SessionCost";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { LocalTime } from "@/components/LocalTime";
 
 export const metadata = { title: "Admin" };
 
@@ -135,7 +136,7 @@ export default async function AdminDashboardPage() {
                   }`} />
                   <div>
                     <p className="text-sm font-medium text-text-primary capitalize">{log.action.toLowerCase().replace(/_/g, ' ')}</p>
-                    <p className="text-xs text-text-secondary mt-0.5">by {log.user_id.split('-')[0]} • {new Date(log.timestamp).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+                    <p className="text-xs text-text-secondary mt-0.5">by {log.user_id.split('-')[0]} • <LocalTime iso={log.timestamp} /></p>
                   </div>
                 </div>
               )) : (

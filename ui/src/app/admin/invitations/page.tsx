@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { MailPlus, ShieldAlert, User as UserIcon, Trash2 } from "lucide-react";
 import { api, type Invitation } from "@/lib/api";
+import { formatApiTime, parseApiTime } from "@/lib/time";
 
 function status(inv: Invitation): { label: string; tone: string } {
-  if (inv.accepted_at) return { label: `Accepted ${new Date(inv.accepted_at).toLocaleDateString()}`, tone: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" };
-  if (inv.expires_at && new Date(inv.expires_at) < new Date()) return { label: "Expired", tone: "bg-canvas-border text-text-secondary" };
-  return { label: inv.expires_at ? `Pending until ${new Date(inv.expires_at).toLocaleDateString()}` : "Pending", tone: "bg-amber-500/15 text-amber-600 dark:text-amber-400" };
+  if (inv.accepted_at) return { label: `Accepted ${formatApiTime(inv.accepted_at, "date")}`, tone: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" };
+  if (inv.expires_at && parseApiTime(inv.expires_at) < new Date()) return { label: "Expired", tone: "bg-canvas-border text-text-secondary" };
+  return { label: inv.expires_at ? `Pending until ${formatApiTime(inv.expires_at, "date")}` : "Pending", tone: "bg-amber-500/15 text-amber-600 dark:text-amber-400" };
 }
 
 export default function AdminInvitationsPage() {
@@ -154,7 +155,7 @@ export default function AdminInvitationsPage() {
                   <td className="px-6 py-4">
                     <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${s.tone}`}>{s.label}</span>
                   </td>
-                  <td className="px-6 py-4">{new Date(inv.created_at).toLocaleDateString()}</td>
+                  <td className="px-6 py-4">{formatApiTime(inv.created_at, "date")}</td>
                   <td className="px-6 py-4 text-right">
                     <button type="button" onClick={() => revoke(inv)}
                       className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10">
