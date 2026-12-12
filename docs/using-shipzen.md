@@ -103,6 +103,12 @@ is the release-URL shape: a hyphen as the 9th character.
   minimum and maximum number of instances; with a maximum above the minimum,
   ShipZen adds instances when CPU use is above 70%. The card shows the hourly
   cost while the platform is up.
+- **Emails**: owners and editors get an email when a deploy goes live, fails,
+  or its app keeps crashing, and when a pull request preview is ready. A preview
+  that fails says so and names the pull request; the live app isn't touched.
+  Emails go to the verified address on your GitHub account, only when the
+  platform has a Resend key set up. Turn yours off or on with the bell icon in
+  the top bar.
 
 ## 4. Operate
 
