@@ -948,6 +948,86 @@ def test_apply_env_needs_a_running_release(env):
     assert env.client.post(f"/projects/{pid}/env/apply").status_code == 409
 
 
+def test_env_endpoints_survive_a_missing_secret_and_report_an_unreachable_store(env, monkeypatch):
+    pid = _make_project(env)
+    env.sm.data.pop(f"shipzen-project-{pid}")  # e.g. created before Secret Manager was set up
+    env.as_user("editor")
+    assert env.client.get(f"/projects/{pid}/env").json() == {"keys": []}
+    assert env.client.get(f"/projects/{pid}/secrets").json() == {"secrets": []}
+    assert env.client.delete(f"/projects/{pid}/env/A").status_code == 200
+    assert env.client.delete(f"/projects/{pid}/secrets/A").status_code == 404
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "A", "value": "1"}).status_code == 200
+    assert env.sm.keys(pid) == {"A"}
+
+    def down(request):
+        raise Exception("503 Unavailable")
+    monkeypatch.setattr(env.sm, "access_secret_version", down)
+    before = _sql("SELECT count(*) FROM audit_logs WHERE project_id = %s", (pid,))
+    for method, path, body in (("get", "env", None), ("get", "secrets", None), ("put", "env", {"key": "B", "value": "2"}),
+                               ("post", "secrets", {"key": "B", "value": "2"}), ("delete", "env/A", None),
+                               ("delete", "secrets/A", None)):
+        kwargs = {"json": body} if body else {}
+        r = getattr(env.client, method)(f"/projects/{pid}/{path}", **kwargs)
+        assert r.status_code == 500, (method, path)
+        assert "503" not in r.text  # the store's own error stays in the log
+    assert _sql("SELECT count(*) FROM audit_logs WHERE project_id = %s", (pid,)) == before
+    assert env.sm.keys(pid) == {"A"}
+
+
+def _running_release(pid, dep, replicas=1, live=False):
+    _sql("INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state) "
+         "VALUES (%s, %s, 'https://github.com/o/r', 'img', %s, 8080, 'Running')", (dep, pid, replicas))
+    if live:
+        _sql("UPDATE projects SET live_deployment_id = %s WHERE id = %s", (dep, pid))
+
+
+def test_apply_env_refreshes_the_secret_then_restarts_the_live_release(env, monkeypatch):
+    import kubernetes.client
+    import time
+    pid = _make_project(env)
+    calls = []
+    custom = MagicMock()
+    custom.patch_namespaced_custom_object.side_effect = lambda **kw: calls.append(("refresh", kw))
+    apps = MagicMock()
+    apps.patch_namespaced_deployment.side_effect = lambda **kw: calls.append(("restart", kw))
+    monkeypatch.setattr(kubernetes.client, "CustomObjectsApi", lambda: custom)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    env.stubs.set("apps_v1", apps)
+    # The live release wins over a newer one, and a release on standby is never touched.
+    _running_release(pid, "dep-live", live=True)
+    _running_release(pid, "dep-newer")
+    _running_release(pid, "dep-standby", replicas=0)
+    ns = _sql("SELECT namespace FROM projects WHERE id = %s", (pid,))[0][0]
+
+    env.as_user("editor")
+    r = env.client.post(f"/projects/{pid}/env/apply")
+    assert r.status_code == 200 and r.json()["deployment_id"] == "dep-live"
+    assert [c[0] for c in calls] == ["refresh", "restart"]
+    refresh, restart = calls[0][1], calls[1][1]
+    assert (refresh["name"], refresh["namespace"], refresh["plural"]) == ("dep-live-secrets", ns, "externalsecrets")
+    assert "force-sync" in refresh["body"]["metadata"]["annotations"]
+    assert (restart["name"], restart["namespace"]) == ("dep-live", ns)
+    assert "kubectl.kubernetes.io/restartedAt" in restart["body"]["spec"]["template"]["metadata"]["annotations"]
+    assert _sql("SELECT action, resource_id FROM audit_logs WHERE project_id = %s AND action = 'APPLY_ENV'",
+                (pid,)) == [("APPLY_ENV", "dep-live")]
+
+
+def test_apply_env_reports_a_cluster_failure_and_logs_nothing(env, monkeypatch):
+    import kubernetes.client
+    pid = _make_project(env)
+    custom = MagicMock()
+    custom.patch_namespaced_custom_object.side_effect = RuntimeError("cluster down")
+    monkeypatch.setattr(kubernetes.client, "CustomObjectsApi", lambda: custom)
+    apps = MagicMock()
+    env.stubs.set("apps_v1", apps)
+    _running_release(pid, "dep1")
+    env.as_user("editor")
+    r = env.client.post(f"/projects/{pid}/env/apply")
+    assert r.status_code == 500 and "redeploy" in r.json()["detail"]
+    apps.patch_namespaced_deployment.assert_not_called()
+    assert _sql("SELECT count(*) FROM audit_logs WHERE action = 'APPLY_ENV'") == [(0,)]
+
+
 # ── Runtime logs and metrics ─────────────────────────────────────────────────
 
 def test_runtime_logs_are_scoped_to_the_project_and_redacted(env):
