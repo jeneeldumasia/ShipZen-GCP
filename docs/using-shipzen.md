@@ -49,13 +49,23 @@ health_check_path: /healthz     # readiness check path
 ## 2. Deploy
 
 1. Sign in at https://shipzen.jeneeldumasia.codes with GitHub.
-2. **New project**: give it a name, the repository URL and the branch.
-3. **Deploy**: pick the branch and port. You'll see the build log live.
+2. **New project**: give it a name. ShipZen suggests a namespace (the project's
+   own Kubernetes space) from it.
+3. **Deploy** on the project page: enter the repository URL, pick the branch,
+   and set the container port and, for a monorepo, the build folder. You'll see
+   the build log live. The project stays tied to this repository: deploying a
+   different one needs a new project.
 4. When it says **Running**, the URL is on the deployment page. The pattern is
    `<8 chars>-<project>-shipzen.jeneeldumasia.codes`.
 
 With the ShipZen GitHub App installed on the repository, a push to the project's
 branch deploys automatically (pushes to other branches are ignored).
+
+**Pull-request previews.** With the App installed, opening or updating a pull
+request builds a preview of it at its own URL, which ShipZen comments on the pull
+request (the App needs *Pull requests: write* for that). Closing the pull request
+removes the preview. Previews are for branches of the same repository only,
+never forks, and at most 3 pull requests per project have one at a time.
 
 **Give it a stable, free URL.** Each release gets its own URL, which changes on
 every deploy. On the project page, under **Vanity URL**, pick a name such as
@@ -70,8 +80,12 @@ is the release-URL shape: a hyphen as the 9th character.
 - **Environment variables and secrets**: project → Environment. Values are
   stored in Google Secret Manager, never in ShipZen's database, and reach your
   app as normal environment variables on the next deploy or restart.
-- **Members**: project → Members. Owners and editors can deploy and change
-  settings; viewers can only look.
+- **Members**: project → Members (owners and platform admins). Owners and editors can deploy
+  and change settings; viewers can only look.
+- **Scaling**: project → Scaling. Pick a size (Small, Medium or Large) and the
+  minimum and maximum number of instances; with a maximum above the minimum,
+  ShipZen adds instances when CPU use is above 70%. The card shows the hourly
+  cost while the platform is up.
 
 ## 4. Operate
 
@@ -81,6 +95,10 @@ is the release-URL shape: a hyphen as the 9th character.
 | Restart after changing env vars | **Restart** |
 | Stop a build | **Cancel** |
 | See logs, traffic, errors, crashes | Grafana → **ShipZen — Your app**, then pick your project |
+
+Keyboard shortcuts (when no text field has focus): **Ctrl/⌘ K** opens the command
+palette, **N** starts a new project, **D** opens Deploy on a project page, and
+**R** redeploys on a deployment page (after asking).
 
 ## When it doesn't work
 
