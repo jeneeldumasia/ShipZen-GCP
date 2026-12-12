@@ -69,7 +69,7 @@ def get_global_audit_logs(
     """List recent audit log entries from every project the user can see, newest first.
 
     As on a project's own activity, only the project's owner (or an admin)
-    sees the email of a member who was added or removed.
+    sees other people's emails: who did it, and who was added or removed.
     """
     try:
         with get_connection() as conn:
@@ -77,9 +77,10 @@ def get_global_audit_logs(
                 if current_user.is_admin:
                     cur.execute(
                         """
-                        SELECT a.*, p.name as project_name
+                        SELECT a.*, p.name as project_name, u.email AS user_email
                         FROM audit_logs a
                         JOIN projects p ON a.project_id = p.id
+                        LEFT JOIN users u ON u.id = a.user_id
                         ORDER BY a.timestamp DESC, a.id DESC LIMIT %s;
                         """,
                         (limit,),
@@ -87,9 +88,11 @@ def get_global_audit_logs(
                 else:
                     cur.execute(
                         """
-                        SELECT a.*, p.name as project_name, p.owner_id AS project_owner_id
+                        SELECT a.*, p.name as project_name, p.owner_id AS project_owner_id,
+                               u.email AS user_email
                         FROM audit_logs a
                         JOIN projects p ON a.project_id = p.id
+                        LEFT JOIN users u ON u.id = a.user_id
                         WHERE a.user_id = %s
                            OR p.owner_id = %s
                            OR EXISTS (
@@ -109,6 +112,8 @@ def get_global_audit_logs(
         owner_id = row.pop("project_owner_id", None)
         if current_user.is_admin or owner_id == current_user.user_id:
             continue
+        if row["user_id"] != current_user.user_id:
+            row["user_email"] = None
         if isinstance(row.get("details"), dict) and "email" in row["details"]:
             row["details"] = {k: v for k, v in row["details"].items() if k != "email"}
     return rows

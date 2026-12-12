@@ -1,17 +1,25 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { api, needsAttention, projectHeadline, Project, PROJECTS_PAGE_SIZE } from "@/lib/api";
+import { api, auditActor, describeAudit, needsAttention, projectHeadline, Project, PROJECTS_PAGE_SIZE, type AuditLog } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
+import { LocalTime } from "@/components/LocalTime";
 import { Greeting } from "./Greeting";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard" };
 
+const RECENT_ACTIVITY = 8;
+
 export default async function DashboardPage() {
   // No catch: if the API can't be reached, the error page (with Try again)
   // shows instead of "no projects", which read as if they had been deleted.
   // One more than a page tells us whether there are more than we show.
-  const fetched: Project[] = await api.projects.list(0, PROJECTS_PAGE_SIZE + 1);
+  // Activity is extra: without it the dashboard still works.
+  const [fetched, activity, me] = await Promise.all([
+    api.projects.list(0, PROJECTS_PAGE_SIZE + 1) as Promise<Project[]>,
+    api.audit.listGlobal(RECENT_ACTIVITY).catch((): AuditLog[] => []),
+    api.users.me().catch(() => null),
+  ]);
   const hasMore = fetched.length > PROJECTS_PAGE_SIZE;
   const projects = fetched.slice(0, PROJECTS_PAGE_SIZE);
 
@@ -83,6 +91,26 @@ export default async function DashboardPage() {
             Showing your {PROJECTS_PAGE_SIZE} newest projects.{" "}
             <Link href="/projects" className="text-brand hover:underline">See all projects</Link>
           </p>
+        )}
+
+        {projects.length > 0 && activity.length > 0 && (
+          <section className="mt-20">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-text-secondary mb-4">Recent activity</h2>
+            <ul className="divide-y divide-canvas-border border-y border-canvas-border">
+              {activity.map((e) => (
+                <li key={e.id} className="py-3 flex items-baseline justify-between gap-4 text-sm">
+                  <span className="min-w-0 truncate">
+                    <Link href={`/projects/${e.project_id}`} className="font-mono text-xs text-brand hover:underline mr-2">
+                      {e.project_name ?? "project"}
+                    </Link>
+                    <span className="font-medium text-text-primary">{auditActor(e, me?.user_id)}</span>{" "}
+                    <span className="text-text-secondary">{describeAudit(e)}</span>
+                  </span>
+                  <span className="text-xs text-text-secondary whitespace-nowrap"><LocalTime iso={e.timestamp} /></span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </div>
