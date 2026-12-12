@@ -379,6 +379,7 @@ export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
     case "SET_SCALING": return "changed the size and instances";
     case "ADD_MEMBER": return `added ${str("email") || "a member"}${str("role") ? ` as ${str("role")}` : ""}`;
     case "REMOVE_MEMBER": return `removed ${str("email") || "a member"}`;
+    case "TRANSFER_OWNERSHIP": return `handed the project to ${str("email") || "another member"}`;
     case "UPDATE_MEMBER_ROLE": return `made ${str("email") || "a member"} ${str("role") ? `an ${str("role")}` : "a different role"}`;
     // Platform changes (admin audit log)
     case "CREATE_INVITATION": return `invited ${invitee(d) || "someone"}${str("role") ? ` as ${str("role")}` : ""}`;
@@ -477,6 +478,8 @@ export const api = {
     members: (id: string) => request<ProjectMember[]>(`/projects/${id}/members`),
     addMember: (id: string, email: string, role: "editor" | "viewer") =>
       request<ProjectMember>(`/projects/${id}/members`, { method: "POST", body: JSON.stringify({ email, role }) }),
+    transferOwnership: (id: string, userId: string) =>
+      request<{ owner_id: string; email: string | null }>(`/projects/${id}/owner`, { method: "PUT", body: JSON.stringify({ user_id: userId }) }),
     updateMember: (id: string, userId: string, role: "editor" | "viewer") =>
       request<ProjectMember>(`/projects/${id}/members/${encodeURIComponent(userId)}`, { method: "PUT", body: JSON.stringify({ role }) }),
     removeMember: (id: string, userId: string) =>
