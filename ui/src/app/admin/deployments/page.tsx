@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { Server } from "lucide-react";
 import { getBaseUrl, type AdminDeployment } from "@/lib/api";
 
+export const metadata = { title: "All deployments" };
+
 async function getGlobalDeployments(token: string): Promise<AdminDeployment[]> {
   const res = await fetch(`${getBaseUrl()}/admin/deployments`, {
     headers: { Authorization: `Bearer ${token}` },

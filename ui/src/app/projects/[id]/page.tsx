@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap } from "lucide-react";
+import type { Metadata } from "next";
 import { api, Deployment, canManage, canWrite, isNotFound } from "@/lib/api";
+import { getProject } from "@/lib/cached";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MetricCard } from "@/components/MetricCard";
 import { EmptyState } from "@/components/EmptyState";
@@ -27,6 +29,14 @@ function describeTrigger(t: string): string {
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  try {
+    return { title: (await getProject((await params).id)).name };
+  } catch {
+    return { title: "Project" };
+  }
+}
+
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = await params;
   let project;
@@ -34,7 +44,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
   // Only a missing project is "not found"; an API that is down or restarting
   // goes to the error page (with Try again) instead of a misleading 404.
-  try { project = await api.projects.get(resolvedParams.id); }
+  try { project = await getProject(resolvedParams.id); }
   catch (e) { if (isNotFound(e)) notFound(); throw e; }
 
   try { deployments = await api.deployments.list(resolvedParams.id); }

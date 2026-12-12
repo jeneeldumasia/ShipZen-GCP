@@ -5,6 +5,8 @@ import { Shield, ShieldAlert, User as UserIcon } from "lucide-react";
 import { getBaseUrl, type AdminUser } from "@/lib/api";
 import { SuspendButton } from "./SuspendButton";
 
+export const metadata = { title: "Users" };
+
 async function getUsers(token: string): Promise<AdminUser[]> {
   const res = await fetch(`${getBaseUrl()}/admin/users`, {
     headers: { Authorization: `Bearer ${token}` },
