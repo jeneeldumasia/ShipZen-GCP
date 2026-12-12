@@ -7,14 +7,16 @@
 #
 #   GCP Artifact Registry → registry:2              (http://localhost:5001)
 #   GitHub OAuth       → stub-token bypass (built into auth.py)
-#   Kubernetes (ctrl)  → not started; see LOCAL_DEV.md §Advanced
+#   Kubernetes         → not needed: the worker and controller aren't started,
+#                        so deploys stay Queued; the API and its data are real.
 #
 # GCP Secret Manager has no local stand-in: the /env and /secrets endpoints
 # need a real project (GCP_PROJECT + credentials) and fail without one. Every
 # other endpoint works locally.
 #
 # Usage:
-#   docker compose -f docker-compose.local.yml --env-file .env.local up --build
+#   docker compose -f docker-compose.local.yml up --build
+#   (optional: ADMIN_EMAILS=you@example.com in the environment or a .env file)
 #
 # Quick smoke test after startup:
 #   curl -s http://localhost:8000/healthz
@@ -110,14 +112,20 @@ services:
     # Hot-reload: mount source so uvicorn --reload picks up changes instantly.
     volumes:
       - ./api:/app
-    # Override CMD to enable hot-reload for development
-    command: >
-      uvicorn main:app
-        --host 0.0.0.0
-        --port 8000
-        --reload
-        --reload-dir /app
-        --log-level info
+      # Shared code: CI copies it into the build context; here it's mounted.
+      # Without it the API couldn't start (No module named 'shipzen_common').
+      - ./shipzen_common:/app/shipzen_common:ro
+    # Override CMD to enable hot-reload for development. Like the image's own
+    # CMD, first create the metrics directory the image's
+    # PROMETHEUS_MULTIPROC_DIR points at: without it every request, /healthz
+    # included, failed with a 500.
+    command:
+      - sh
+      - -c
+      - >-
+        rm -rf "$$PROMETHEUS_MULTIPROC_DIR" && mkdir -p "$$PROMETHEUS_MULTIPROC_DIR" &&
+        exec uvicorn main:app --host 0.0.0.0 --port 8000
+        --reload --reload-dir /app --log-level info
 
   # ── Optional: Observability ────────────────────────────────────────────────
   # Lightweight Redis insight for inspecting streams and pub/sub in the browser.

@@ -82,3 +82,8 @@ desktop.ini
 
 # ── Claude codebase memory (local only) ─────────────────
 memory.md
+
+# Shared code copied (CI) or mounted (docker-compose.local.yml) into service folders
+/api/shipzen_common/
+/worker/shipzen_common/
+/controller/shipzen_common/

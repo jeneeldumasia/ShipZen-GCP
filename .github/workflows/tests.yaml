@@ -146,6 +146,37 @@ jobs:
             if [ "$code" != 200 ]; then docker logs ui; exit 1; fi
           done
 
+  local-stack:
+    # The README's "Run it locally": docker-compose.local.yml must start an API
+    # that answers. It had been broken (missing shared code, a metrics setting
+    # that made every request fail) without anything noticing.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start Postgres, Redis and the API
+        run: docker compose -f docker-compose.local.yml up -d --build api
+
+      - name: The API answers, with stub auth
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/healthz || true)
+            [ "$code" = 200 ] && break
+            sleep 2
+          done
+          echo "/healthz -> $code"
+          projects=$(curl -s -w ' %{http_code}' -H 'Authorization: Bearer stub-token' http://127.0.0.1:8000/projects)
+          echo "/projects -> $projects"
+          if [ "$code" != 200 ] || [ "${projects##* }" != 200 ]; then
+            docker compose -f docker-compose.local.yml logs api
+            exit 1
+          fi
+
+      - name: Stop
+        if: always()
+        run: docker compose -f docker-compose.local.yml down -v
+
   terraform:
     # Catches Terraform mistakes (duplicate arguments, undeclared variables,
     # bad references) on the pull request, before Apply Infrastructure Changes.

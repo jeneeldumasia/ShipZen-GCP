@@ -132,7 +132,7 @@ Every pull request to `main` runs:
 
 - **Python:** flake8 and the pytest suite, installed from hashed lock files (and a check that the locks match `requirements.in`).
 - **UI:** ESLint, a TypeScript check, unit tests (Node's built-in runner) and a production `next build`.
-- **Images:** all four platform images are built (not pushed) and smoke-tested; the UI is started with a read-only root filesystem, as Kubernetes runs it.
+- **Images:** all four platform images are built (not pushed) and smoke-tested; the UI is started with a read-only root filesystem, as Kubernetes runs it. The local stack (`docker-compose.local.yml`) is started too, and its API must answer.
 - **Infrastructure:** `terraform validate` for both stacks, every kustomization rendered and checked against Kubernetes and CRD schemas (kubeconform), and a Trivy misconfiguration scan of Terraform, manifests and Dockerfiles.
 
 On merge, the tests run again; only then do images build, get scanned by Trivy and

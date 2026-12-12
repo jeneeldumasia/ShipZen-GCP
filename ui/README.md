@@ -10,7 +10,7 @@ the signed-in user's GitHub token.
 ## Run locally
 
 ```bash
-npm install
+npm ci
 npm run dev          # http://localhost:3000
 ```
 
@@ -26,7 +26,7 @@ repo root starts the API it talks to.
 | `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` | GitHub OAuth app (`SHIPZEN_`-prefixed names also work) |
 | `AUTH_SECRET` | NextAuth session secret |
 | `AUTH_URL` | Public URL of the UI |
-| `ALLOWED_GITHUB_USERS` | Comma-separated GitHub logins allowed to sign in (fails closed when empty) |
+| `ALLOWED_GITHUB_USERS` | Comma-separated GitHub logins let in straight away; anyone else signs in only if the API accepts them (an admin invitation), and is refused if the API can't be reached |
 | `ALLOW_OPEN_SIGNUP` | `true` lets anyone sign in (keep this off in production) |
 | `NEXT_PUBLIC_APP_DOMAIN` | Base domain for app URLs |
 | `NEXT_PUBLIC_GITHUB_APP_SLUG` | GitHub App to install for push-to-deploy |
@@ -40,6 +40,8 @@ repo root starts the API it talks to.
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript check (`tsc --noEmit`) |
+| `npm test` | Unit tests (Node's built-in test runner, `src/**/*.test.mts`) |
 
 In production the UI runs as the `shipzen-ui` Deployment (`infra/ui/`). Images are
 built by the **Build and Push Docker Images** workflow and rolled out through ArgoCD.
