@@ -4,6 +4,12 @@ Problems ShipZen has hit and what fixed them, newest first. Use it to recognise 
 problem you have seen before. Entries from the AWS era (before the move to GCP)
 are kept where the lesson still applies.
 
+## December 2026
+
+| Problem | Cause | Fix |
+|---|---|---|
+| A second platform build after a rebuild would fail, and nothing would roll out | `shipzen-platform` got immutable tags, but Build and Push still pushed `:latest`, and the ArgoCD Application had no tag so pods ran `:latest` | Build and Push pushes only `sha-<commit>`, skips a tag that already exists, and scans with Trivy before the push; the Application's image override carries the tag from `infra/kustomization.yaml` |
+
 ## October 2026
 
 | Problem | Cause | Fix |

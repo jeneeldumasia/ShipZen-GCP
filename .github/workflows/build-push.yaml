@@ -64,7 +64,9 @@ jobs:
 
       - name: Set image tag
         id: tag
-        run: echo "tag=sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        # The same 7 characters update-kustomization writes, so the tag pushed
+        # here is always the tag the platform is pinned to.
+        run: echo "tag=sha-$(echo "${{ github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
 
       - name: Authenticate to Google Cloud
         id: auth
@@ -79,19 +81,73 @@ jobs:
       - name: Configure Docker to use Artifact Registry
         run: gcloud auth configure-docker us-central1-docker.pkg.dev
 
-      - name: Build and push Docker image
+      - name: Is this commit's image already there?
+        # shipzen-platform has immutable tags (terraform/main.tf), so a tag can
+        # be pushed once. A re-run on the same commit (Apply Infrastructure
+        # Changes calls this workflow) reuses the image instead of failing.
+        id: exists
         env:
-          GAR_REGISTRY: "us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}"
+          IMAGE: "us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/shipzen-platform/${{ matrix.component }}"
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          IMAGE=$GAR_REGISTRY/shipzen-platform/${{ matrix.component }}
-          TAG=$(git rev-parse --short HEAD)
+          if gcloud artifacts docker images describe "$IMAGE:$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=${{ matrix.component }} already built::$TAG is already in shipzen-platform; not rebuilding."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Docker image
+        if: steps.exists.outputs.exists != 'true'
+        env:
+          IMAGE: "us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/shipzen-platform/${{ matrix.component }}"
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
           cp -r shipzen_common ./${{ matrix.component }}/shipzen_common || true
           bash scripts/ci-run.sh "docker build ${{ matrix.component }}" docker build \
-            -t $IMAGE:sha-$TAG \
-            -t $IMAGE:latest \
+            -t "$IMAGE:$TAG" \
             ./${{ matrix.component }}
-          bash scripts/ci-run.sh "docker push ${{ matrix.component }}" docker push $IMAGE:sha-$TAG
-          bash scripts/ci-run.sh "docker push ${{ matrix.component }}:latest" docker push $IMAGE:latest
+
+      - name: Install Trivy
+        if: steps.exists.outputs.exists != 'true'
+        # Installed from the official release with its checksum verified, not
+        # through trivy-action (see security-scan.yaml for why).
+        run: |
+          TRIVY_VERSION="0.69.3"
+          TRIVY_ARCHIVE="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sfL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${TRIVY_ARCHIVE}" \
+            -o "${TRIVY_ARCHIVE}"
+          curl -sfL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt" \
+            -o trivy_checksums.txt
+          grep " ${TRIVY_ARCHIVE}\$" trivy_checksums.txt | sha256sum --check
+          tar -xzf "${TRIVY_ARCHIVE}" trivy
+          sudo mv trivy /usr/local/bin/trivy
+          trivy --version
+
+      - name: Scan the image before it is pushed
+        # A CRITICAL vulnerability that has a fix blocks the push, as
+        # docs/security.md describes. Unfixed ones are reported, not blocking.
+        if: steps.exists.outputs.exists != 'true'
+        env:
+          IMAGE: "us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/shipzen-platform/${{ matrix.component }}"
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          bash scripts/ci-run.sh "trivy ${{ matrix.component }}" trivy image \
+            --ignore-unfixed \
+            --severity CRITICAL \
+            --exit-code 1 \
+            --no-progress \
+            "$IMAGE:$TAG"
+
+      - name: Push Docker image
+        # Only the immutable sha-<commit> tag. No :latest: the registry's tags
+        # can't be moved, and the platform is pinned to the sha tag
+        # (infra/kustomization.yaml and the ArgoCD Application).
+        if: steps.exists.outputs.exists != 'true'
+        env:
+          IMAGE: "us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/shipzen-platform/${{ matrix.component }}"
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: bash scripts/ci-run.sh "docker push ${{ matrix.component }}" docker push "$IMAGE:$TAG"
 
   update-kustomization:
     # Single job — runs after ALL matrix builds succeed.
@@ -194,7 +250,7 @@ jobs:
       - name: Roll the platform to the new images
         # The ArgoCD Application overrides image names (to add the registry path)
         # and that override drops the newTag from infra/kustomization.yaml, so the
-        # pods kept running ':latest' and never rolled when a new image was built.
+        # pods kept running an old image and never rolled when a new one was built.
         # Pin the exact tag in the Application's override instead; ArgoCD then
         # syncs a changed pod spec and rolls the Deployments.
         env:
@@ -203,7 +259,7 @@ jobs:
           TAG="sha-$(echo "${{ github.sha }}" | cut -c1-7)"
           if ! gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c \
                --project ${{ secrets.GCP_PROJECT_ID }} 2>/dev/null; then
-            echo "Cluster not running; skipping rollout (the next apply deploys :latest)."
+            echo "Cluster not running; skipping rollout (the next apply pins the tag in infra/kustomization.yaml)."
             exit 0
           fi
           if ! kubectl get application shipzen-platform -n argocd >/dev/null 2>&1; then
