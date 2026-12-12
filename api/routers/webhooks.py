@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from audit import log_audit_event
 from database import get_connection
+from github_access import parse_github_repo
 from crypto_box import decrypt_value
 from helpers import check_deploy_limits, image_uri_for, queue_deployment
 from pushes import deploy_push
@@ -30,6 +31,18 @@ def _head_commit(payload: dict) -> tuple:
     author = ((head.get("author") or {}).get("name") or "")[:255] or None
     url = head.get("url") if str(head.get("url") or "").startswith("https://github.com/") else None
     return sha, message, author, url
+
+
+def _same_repo(a: str, b: str) -> bool:
+    """True when two repository URLs name the same repository.
+
+    The UI stores what people paste (https://github.com/o/r) while GitHub's push
+    payload says https://github.com/o/r.git, and GitHub names ignore case.
+    """
+    pa, pb = parse_github_repo(a), parse_github_repo(b)
+    if pa and pb:
+        return (pa[0].lower(), pa[1].lower()) == (pb[0].lower(), pb[1].lower())
+    return (a or "").rstrip("/").removesuffix(".git") == (b or "").rstrip("/").removesuffix(".git")
 
 
 # ── Webhooks ──────────────────────────────────────────────────────────────────
@@ -108,7 +121,7 @@ async def github_webhook(request: Request, project_id: str):
                     (project_id,)
                 )
                 last_deploy = cur.fetchone()
-                if last_deploy and last_deploy["repo_url"] != repo_url:
+                if last_deploy and not _same_repo(last_deploy["repo_url"], repo_url):
                     raise HTTPException(
                         status_code=403, detail="Webhook repository does not match project's repository")
 
@@ -185,14 +198,17 @@ async def github_app_webhook(request: Request):
     try:
         with get_connection() as conn:
             with conn.cursor(cursor_factory=DictCursor) as cur:
-                # Find all active projects that use this repo and track this branch
+                # Find all active projects that use this repo and track this branch.
+                # A bound project is found by the repository's id, whatever URL
+                # (capitals, trailing slash, .git) it was created with.
+                pushed_id = payload.get("repository", {}).get("id")
                 cur.execute(
                     """
                     SELECT id as project_id, branch, github_repo_id
                     FROM projects
-                    WHERE (repo_url = %s OR repo_url = %s) AND deleted_at IS NULL;
+                    WHERE (repo_url = %s OR repo_url = %s OR github_repo_id = %s) AND deleted_at IS NULL;
                     """,
-                    (repo_url, html_url)
+                    (repo_url, html_url, pushed_id if isinstance(pushed_id, int) else None)
                 )
                 all_matching_projects = cur.fetchall()
 
