@@ -533,6 +533,10 @@ def _keepalive(websocket: WebSocket, send_ping):
     return asyncio.create_task(ping()), lifetime
 
 
+# States a deployment doesn't leave on its own.
+FINAL_STATES = ("Running", "Failed", "Superseded")
+
+
 @router.websocket("/ws/projects/{project_id}/deployments/{deployment_id}/status")
 async def websocket_deployment_status(websocket: WebSocket, project_id: str, deployment_id: str):
     user = await _ws_open_for(websocket, project_id, deployment_id)
@@ -556,15 +560,17 @@ async def websocket_deployment_status(websocket: WebSocket, project_id: str, dep
         row = await asyncio.to_thread(fetch_initial)
         if row:
             await websocket.send_json({"state": row['state'], "last_error": row['last_error']})
-
-        ping_task, lifetime = _keepalive(websocket, lambda: websocket.send_json({"type": "ping"}))
-
-        async for message in pubsub.listen():
-            if message["type"] == "message":
-                data = json.loads(message["data"])
-                await websocket.send_json(data)
-                if data.get("state") in ("Running", "Failed", "DLQ"):
-                    break
+        if not row or row['state'] not in FINAL_STATES:
+            ping_task, lifetime = _keepalive(websocket, lambda: websocket.send_json({"type": "ping"}))
+            async for message in pubsub.listen():
+                if message["type"] == "message":
+                    data = json.loads(message["data"])
+                    await websocket.send_json(data)
+                    if data.get("state") in FINAL_STATES:
+                        break
+        # Nothing more will change: say so, rather than hold the socket (and
+        # one of the user's WS_MAX_PER_USER slots) open until WS_MAX_SECONDS.
+        await websocket.close(code=1000)
     except WebSocketDisconnect:
         logger.info(f"WebSocket disconnected for {deployment_id}")
     except Exception as e:

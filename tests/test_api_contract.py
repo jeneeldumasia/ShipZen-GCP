@@ -1274,3 +1274,177 @@ def test_an_email_invitation_is_emailed_when_email_is_set_up(env, monkeypatch):
     monkeypatch.setattr(notify, "send_email", lambda *a: False)
     r = env.client.post("/admin/invitations", json={"email": "later@example.com", "expires_in_days": None})
     assert r.status_code == 201 and r.json()["emailed"] is False
+
+
+# ── Live status and logs (WebSockets) and stored build logs ──────────────────
+
+class _FakePubSub:
+    def __init__(self, redis):
+        self.redis, self.channels, self.closed = redis, [], False
+
+    async def subscribe(self, channel):
+        self.channels.append(channel)
+
+    async def listen(self):
+        yield {"type": "subscribe", "data": 1}
+        for channel in self.channels:
+            for data in self.redis.published.get(channel, []):
+                yield {"type": "message", "data": data}
+
+    async def unsubscribe(self):
+        pass
+
+    async def close(self):
+        self.closed = True
+
+
+class _FakeAsyncRedis:
+    """Tickets and pub/sub for the socket endpoints. listen() ends after the queued messages."""
+
+    def __init__(self):
+        self.kv, self.published, self.pubsubs = {}, {}, []
+
+    async def set(self, key, value, ex=None):
+        self.kv[key] = value
+
+    async def getdel(self, key):
+        return self.kv.pop(key, None)
+
+    def pubsub(self):
+        self.pubsubs.append(_FakePubSub(self))
+        return self.pubsubs[-1]
+
+
+@pytest.fixture
+def live(env):
+    redis = _FakeAsyncRedis()
+    env.stubs.set("_aioredis_client", redis)
+    pid = _make_project(env)
+    _sql("INSERT INTO deployments (deployment_id, project_id, repo_url, port, state) "
+         "VALUES ('d-live', %s, 'https://github.com/o/r', 8080, 'Queued')", (pid,))
+    return SimpleNamespace(env=env, redis=redis, pid=pid)
+
+
+def _ticket(env):
+    r = env.client.post("/ws-tickets")
+    assert r.status_code == 200
+    return r.json()["ticket"]
+
+
+def _closed_with(ws):
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect) as e:
+        ws.receive_text()
+    return e.value.code
+
+
+def test_status_socket_sends_the_current_state_then_updates_until_it_finishes(live):
+    live.redis.published["shipzen:status:d-live"] = [
+        json.dumps({"state": "Building"}), json.dumps({"state": "Running", "last_error": None}),
+        json.dumps({"state": "Deploying"})]
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/status") as ws:
+        ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
+        assert ws.receive_json() == {"state": "Queued", "last_error": None}
+        assert ws.receive_json() == {"state": "Building"}
+        assert ws.receive_json() == {"state": "Running", "last_error": None}
+        assert _closed_with(ws) == 1000  # and nothing after a final state
+    assert live.redis.pubsubs[0].closed
+    assert not _find("_ws_open")
+
+
+@pytest.mark.parametrize("state", ["Running", "Failed", "Superseded"])
+def test_status_socket_for_a_finished_deployment_sends_its_state_and_closes(live, state):
+    _sql("UPDATE deployments SET state = %s WHERE deployment_id = 'd-live'", (state,))
+    live.redis.published["shipzen:status:d-live"] = [json.dumps({"state": "Building"})]  # never read
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/status") as ws:
+        ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
+        assert ws.receive_json()["state"] == state
+        assert _closed_with(ws) == 1000
+    assert live.redis.pubsubs[0].closed
+    assert not _find("_ws_open")
+
+
+def test_logs_socket_forwards_each_line(live):
+    live.redis.published["shipzen:logs:d-live"] = ["Step 1/2", "Step 2/2"]
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/logs") as ws:
+        ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
+        assert [ws.receive_text(), ws.receive_text()] == ["Step 1/2", "Step 2/2"]
+    assert live.redis.pubsubs[0].closed
+
+
+def test_a_socket_ticket_works_once(live):
+    ticket = _ticket(live.env)
+    live.redis.published["shipzen:logs:d-live"] = ["line"]
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/logs") as ws:
+        ws.send_text(json.dumps({"ticket": ticket}))
+        assert ws.receive_text() == "line"
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/logs") as ws:
+        ws.send_text(json.dumps({"ticket": ticket}))
+        assert _closed_with(ws) == 1008
+
+
+@pytest.mark.parametrize("first_message", ["not json", "[]", '{"ticket": "made-up"}', "{}"])
+def test_a_socket_without_a_valid_ticket_is_refused(live, first_message):
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/status") as ws:
+        ws.send_text(first_message)
+        assert _closed_with(ws) == 1008
+    assert not live.redis.pubsubs
+
+
+def test_a_socket_for_someone_elses_project_or_a_missing_deployment_is_refused(live):
+    live.env.as_user("stranger")
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/logs") as ws:
+        ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
+        assert _closed_with(ws) == 1008
+    live.env.as_user("viewer")  # members can watch
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/nope/logs") as ws:
+        ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
+        assert _closed_with(ws) == 1008
+    assert not live.redis.pubsubs
+
+
+def test_a_user_with_too_many_sockets_is_asked_to_try_later(live):
+    live.env.stubs.set("WS_MAX_PER_USER", 0)
+    with live.env.client.websocket_connect(f"/ws/projects/{live.pid}/deployments/d-live/logs") as ws:
+        ws.send_text(json.dumps({"ticket": _ticket(live.env)}))
+        assert _closed_with(ws) == 1013
+
+
+class _FakeBlob:
+    def __init__(self, data):
+        self.data = data
+
+    def exists(self):
+        return self.data is not None
+
+    def open(self, mode):
+        import io
+        return io.BytesIO(self.data)
+
+
+def test_builds_are_listed_and_their_stored_log_is_served(live):
+    blobs = {"logs/d-live/build.log": b"--- kaniko ---\nStep 1/2\n"}
+    gcs = MagicMock()
+    gcs.bucket.return_value.blob.side_effect = lambda key: _FakeBlob(blobs.get(key))
+    live.env.stubs.set("_gcs_client", gcs)
+    _sql("INSERT INTO builds (build_id, deployment_id, gcs_log_uri, status) VALUES "
+         "('b-1aaaaaaa', 'd-live', 'gs://bucket/logs/d-live/build.log', 'Failed'), "
+         "('b-2aaaaaaa', 'd-live', 'gs://bucket/logs/d-live/missing.log', 'Failed'), "
+         "('b-3aaaaaaa', 'd-live', 'https://elsewhere/log', 'Failed')")
+    base = f"/projects/{live.pid}/deployments/d-live/builds"
+
+    r = live.env.client.get(base)
+    assert r.status_code == 200
+    assert {b["build_id"] for b in r.json()} == {"b-1aaaaaaa", "b-2aaaaaaa", "b-3aaaaaaa"}
+
+    r = live.env.client.get(f"{base}/b-1aaaaaaa/logs")
+    assert r.status_code == 200 and r.text == "--- kaniko ---\nStep 1/2\n"
+    assert "build-b-1aaaaa.log" in r.headers["content-disposition"]
+    gcs.bucket.assert_called_with("bucket")
+
+    assert live.env.client.get(f"{base}/b-2aaaaaaa/logs").status_code == 404
+    assert live.env.client.get(f"{base}/b-3aaaaaaa/logs").status_code == 400
+    assert live.env.client.get(f"{base}/nope/logs").status_code == 404
+
+    live.env.as_user("stranger")
+    assert live.env.client.get(f"{base}/b-1aaaaaaa/logs").status_code in (403, 404)
