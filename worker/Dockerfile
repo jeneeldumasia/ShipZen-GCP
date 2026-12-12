@@ -1,14 +1,16 @@
 FROM mirror.gcr.io/library/python:3.11-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends git curl wget tar && rm -rf /var/lib/apt/lists/*
-# crane is checked against the release's published SHA-256 before use.
-ARG CRANE_VERSION=v0.19.1
-ARG CRANE_SHA256=5f2b43c32a901adaaabaa78755d56cea71183954de7547cb4c4bc64b9ac6b2ff
-RUN curl -fsSL https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz -o crane.tar.gz \
-    && echo "${CRANE_SHA256}  crane.tar.gz" | sha256sum -c - \
-    && tar -zxf crane.tar.gz crane \
+# crane is checked against the SHA-256 the release publishes (checksums.txt).
+# v0.19.1 was built with Go 1.21 and docker v24, which Trivy flags CRITICAL.
+ARG CRANE_VERSION=v0.22.1
+RUN base=https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION} \
+    && curl -fsSL "$base/go-containerregistry_Linux_x86_64.tar.gz" -o go-containerregistry_Linux_x86_64.tar.gz \
+    && curl -fsSL "$base/checksums.txt" -o checksums.txt \
+    && grep ' go-containerregistry_Linux_x86_64.tar.gz$' checksums.txt | sha256sum -c - \
+    && tar -zxf go-containerregistry_Linux_x86_64.tar.gz crane \
     && mv crane /usr/local/bin/ \
-    && rm crane.tar.gz
+    && rm go-containerregistry_Linux_x86_64.tar.gz checksums.txt
 
 WORKDIR /app
 COPY requirements.txt .
