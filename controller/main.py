@@ -429,6 +429,30 @@ def _k8s_slug(value: str, max_len: int = 40) -> str:
 _project_failures: dict = {}
 _deployment_failures: dict = {}
 
+# A project that keeps failing is retried less often (30 s, 1, 2, 4, 8, then
+# every 10 minutes) instead of on every pass. It used to be skipped for good
+# after three failures, until the controller restarted, so one bad minute (an
+# API blip, a GitHub outage) left that project unreconciled indefinitely.
+PROJECT_BACKOFF_BASE_SECONDS = 30
+PROJECT_BACKOFF_MAX_SECONDS = 600
+_project_retry_at: dict = {}
+
+
+def _project_due(p_id, now: float) -> bool:
+    return _project_retry_at.get(p_id, 0.0) <= now
+
+
+def _record_project_result(p_id, ok: bool, now: float) -> None:
+    if ok:
+        _project_failures.pop(p_id, None)
+        _project_retry_at.pop(p_id, None)
+        return
+    failures = _project_failures.get(p_id, 0) + 1
+    _project_failures[p_id] = failures
+    if failures >= 3:
+        delay = PROJECT_BACKOFF_BASE_SECONDS * 2 ** (failures - 3)
+        _project_retry_at[p_id] = now + min(PROJECT_BACKOFF_MAX_SECONDS, delay)
+
 
 from google.cloud import artifactregistry_v1
 
@@ -669,6 +693,8 @@ def reconcile():
     stale_keys = [k for k in _project_failures if k not in active_ids]
     for k in stale_keys:
         del _project_failures[k]
+    for k in [k for k in _project_retry_at if k not in active_ids]:
+        del _project_retry_at[k]
 
     # Clean up GitOps folders whose project no longer exists (e.g. after a DB reset).
     gc_orphan_tenant_folders({row['namespace'] for row in projects})
@@ -678,10 +704,11 @@ def reconcile():
     import concurrent.futures
     with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
         futures = {}
+        now = time.time()
         for row in projects:
             p_id = row['id']
-            if _project_failures.get(p_id, 0) >= 3:
-                logger.warning(f"Skipping project {p_id} due to {_project_failures[p_id]} consecutive failures")
+            if not _project_due(p_id, now):
+                logger.warning(f"Backing off project {p_id} after {_project_failures[p_id]} consecutive failures")
                 continue
             futures[executor.submit(_reconcile_project, dict(row), global_deps, global_svcs, global_routes, global_ext_secrets)] = p_id
 
@@ -689,9 +716,9 @@ def reconcile():
             p_id = futures[future]
             try:
                 future.result()
-                _project_failures[p_id] = 0
+                _record_project_result(p_id, True, time.time())
             except Exception as e:
-                _project_failures[p_id] = _project_failures.get(p_id, 0) + 1
+                _record_project_result(p_id, False, time.time())
                 logger.error(f"Project {p_id} failed reconciliation: {e}")
 
 
@@ -1132,43 +1159,40 @@ def reconcile_single_project_by_id(project_id: str, global_deps: dict = None, gl
         close_db_connection(conn)
 
     namespace = project_data.get("namespace", "default")
-    if global_deps is None:
-        global_deps = {}
-        try:
-            deps = k8s_apps_api.list_namespaced_deployment(namespace=namespace)
-            for d in deps.items:
+    # If any listing fails, skip this event: reconciling against a partial view
+    # (an empty list looks like "nothing exists") could recreate or remove
+    # objects wrongly. The next full sweep, every few seconds, covers it.
+    try:
+        if global_deps is None:
+            global_deps = {}
+            for d in k8s_apps_api.list_namespaced_deployment(namespace=namespace).items:
                 global_deps.setdefault(namespace, {})[d.metadata.name] = d
-        except Exception:
-            pass
-
-    if global_svcs is None:
-        global_svcs = {}
-        try:
-            svcs = k8s_core_api.list_namespaced_service(namespace=namespace)
-            for s in svcs.items:
+        if global_svcs is None:
+            global_svcs = {}
+            for s in k8s_core_api.list_namespaced_service(namespace=namespace).items:
                 global_svcs.setdefault(namespace, set()).add(s.metadata.name)
-        except Exception:
-            pass
-
-    if global_routes is None:
-        global_routes = {}
-        try:
+        if global_routes is None:
+            global_routes = {}
             routes = k8s_custom_api.list_namespaced_custom_object(
                 "gateway.networking.k8s.io", "v1", namespace, "httproutes")
             for r in routes.get("items", []):
                 global_routes.setdefault(namespace, set()).add(r['metadata']['name'])
-        except Exception:
-            pass
-
-    if global_ext_secrets is None:
-        global_ext_secrets = {}
-        try:
+        if global_ext_secrets is None:
+            global_ext_secrets = {}
             secrets = k8s_custom_api.list_namespaced_custom_object(
                 "external-secrets.io", "v1beta1", namespace, "externalsecrets")
             for r in secrets.get("items", []):
                 global_ext_secrets.setdefault(namespace, set()).add(r['metadata']['name'])
-        except Exception:
-            pass
+    except ApiException as e:
+        if e.status != 404:
+            logger.warning(f"Event for project {project_id} skipped; could not read {namespace}: {e.status} {e.reason}")
+            return
+    except Exception as e:
+        logger.warning(f"Event for project {project_id} skipped; could not read {namespace}: {e}")
+        return
+    # A 404 means that kind isn't installed: treat it as having none.
+    global_deps, global_svcs, global_routes, global_ext_secrets = (
+        x if x is not None else {} for x in (global_deps, global_svcs, global_routes, global_ext_secrets))
 
     _reconcile_project(project_data, global_deps, global_svcs, global_routes, global_ext_secrets)
     logger.info(f"Targeted event-driven reconciliation finished for project {project_id}")

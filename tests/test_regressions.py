@@ -243,6 +243,37 @@ def test_superseded_release_is_not_marked_crashlooping():
     assert failed == []
 
 
+def test_failing_project_is_retried_with_backoff_not_dropped():
+    """Three failures used to skip a project until the controller restarted."""
+    controller._project_failures.clear()
+    controller._project_retry_at.clear()
+    t = 1000.0
+    for _ in range(3):
+        controller._record_project_result("p1", False, t)
+    assert not controller._project_due("p1", t)
+    assert controller._project_due("p1", t + controller.PROJECT_BACKOFF_BASE_SECONDS)
+    for _ in range(20):
+        controller._record_project_result("p1", False, t)
+    assert controller._project_due("p1", t + controller.PROJECT_BACKOFF_MAX_SECONDS)
+    controller._record_project_result("p1", True, t)
+    assert controller._project_due("p1", t) and "p1" not in controller._project_failures
+
+
+def test_targeted_reconcile_skips_when_kubernetes_cannot_be_read():
+    """A failed listing used to be swallowed, and the project was reconciled
+    against an empty view, as if none of its objects existed."""
+    conn = MagicMock()
+    conn.cursor.return_value.__enter__.return_value.fetchone.return_value = {"id": "p1", "namespace": "ns"}
+    apps = MagicMock()
+    apps.list_namespaced_deployment.side_effect = controller.ApiException(status=500, reason="boom")
+    with patch.object(controller, "get_db_connection", lambda: conn), \
+         patch.object(controller, "close_db_connection", lambda c: None), \
+         patch.object(controller, "k8s_apps_api", apps, create=True), \
+         patch.object(controller, "_reconcile_project") as rec:
+        controller.reconcile_single_project_by_id("p1")
+    rec.assert_not_called()
+
+
 def test_project_names_are_slugged_before_rendering():
     assert controller._k8s_slug('x"\n---\nkind: Evil') == "x-kind-evil"
     assert controller._k8s_slug("My App") == "my-app"
