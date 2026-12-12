@@ -104,10 +104,6 @@ services:
       UI_ORIGIN: "http://localhost:3000"
       # Tune workers down for local dev to save RAM
       WEB_CONCURRENCY: "1"
-      # The image sets this for multi-worker metrics, but its CMD (which
-      # creates the directory) is replaced below; left set, every request
-      # failed with a 500. One reloading process needs no multi-process mode.
-      PROMETHEUS_MULTIPROC_DIR: ""
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,14 +115,17 @@ services:
       # Shared code: CI copies it into the build context; here it's mounted.
       # Without it the API couldn't start (No module named 'shipzen_common').
       - ./shipzen_common:/app/shipzen_common:ro
-    # Override CMD to enable hot-reload for development
-    command: >
-      uvicorn main:app
-        --host 0.0.0.0
-        --port 8000
-        --reload
-        --reload-dir /app
-        --log-level info
+    # Override CMD to enable hot-reload for development. Like the image's own
+    # CMD, first create the metrics directory the image's
+    # PROMETHEUS_MULTIPROC_DIR points at: without it every request, /healthz
+    # included, failed with a 500.
+    command:
+      - sh
+      - -c
+      - >-
+        rm -rf "$$PROMETHEUS_MULTIPROC_DIR" && mkdir -p "$$PROMETHEUS_MULTIPROC_DIR" &&
+        exec uvicorn main:app --host 0.0.0.0 --port 8000
+        --reload --reload-dir /app --log-level info
 
   # ── Optional: Observability ────────────────────────────────────────────────
   # Lightweight Redis insight for inspecting streams and pub/sub in the browser.
