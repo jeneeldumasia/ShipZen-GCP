@@ -87,3 +87,7 @@ memory.md
 /api/shipzen_common/
 /worker/shipzen_common/
 /controller/shipzen_common/
+
+# pytest-cov data
+.coverage
+.coverage.*
