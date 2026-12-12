@@ -2,11 +2,9 @@ import Link from "next/link";
 import { Server } from "lucide-react";
 import { api, deploymentCursor, ADMIN_DEPLOYMENTS_PAGE_SIZE } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
+import { LocalTime } from "@/components/LocalTime";
 
 export const metadata = { title: "All deployments" };
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export default async function AdminDeploymentsPage({
   searchParams,
@@ -76,7 +74,7 @@ export default async function AdminDeploymentsPage({
                   )}
                 </td>
                 <td className="px-6 py-4 text-xs whitespace-nowrap">
-                  <time dateTime={d.updated_at}>{when(d.updated_at)}</time>
+                  <LocalTime iso={d.updated_at} />
                 </td>
               </tr>
             ))}

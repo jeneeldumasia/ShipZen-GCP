@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { Zap, Clock } from "lucide-react";
 import { api } from "@/lib/api";
+import { LocalTime } from "@/components/LocalTime";
 
 export const metadata = { title: "Audit log" };
 
@@ -40,7 +41,7 @@ export default async function AdminAuditPage() {
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center gap-2 text-xs">
                     <Clock size={12} className="text-text-secondary" />
-                    {new Date(log.timestamp).toLocaleString()}
+                    <LocalTime iso={log.timestamp} />
                   </div>
                 </td>
                 <td className="px-6 py-4 font-mono text-xs">{log.user_id}</td>

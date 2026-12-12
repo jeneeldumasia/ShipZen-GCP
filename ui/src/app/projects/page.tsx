@@ -4,6 +4,7 @@ import { api, projectHeadline, Project } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
+import { LocalTime } from "@/components/LocalTime";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Projects" };
@@ -62,8 +63,8 @@ export default async function ProjectsPage() {
                     <Clock size={13} className="text-text-secondary" />
                     <span>
                       {p.latest_deployment_at
-                        ? `Last deploy ${new Date(p.latest_deployment_at).toLocaleDateString()}`
-                        : `Created ${new Date(p.created_at).toLocaleDateString()}`}
+                        ? <>Last deploy <LocalTime iso={p.latest_deployment_at} style="date" /></>
+                        : <>Created <LocalTime iso={p.created_at} style="date" /></>}
                     </span>
                   </div>
                 </div>
