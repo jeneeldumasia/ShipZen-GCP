@@ -1,7 +1,5 @@
 import os
 import sys
-import uuid
-import pytest
 from unittest.mock import patch, MagicMock
 
 # Ensure DATABASE_URL is set before importing app modules
@@ -17,7 +15,6 @@ WORKER_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "work
 # --- 1. Token Cache Eviction Tests ---
 def test_token_cache_eviction():
     sys.path.insert(0, API_DIR)
-    import auth
     from auth import User, evict_user_token_cache, _token_cache, _user_to_cache_keys, _cache_lock
 
     user_id = "test-user-123"
@@ -54,7 +51,6 @@ def test_leader_elector_create_and_renew():
     prometheus_client.core.REGISTRY = new_registry
 
     with patch("kubernetes.config.load_incluster_config"), patch("kubernetes.config.load_kube_config"):
-        import controller.main as ctrl
         from controller.main import LeaderElector
 
     with patch("controller.main.k8s_coordination_api") as mock_coordination:

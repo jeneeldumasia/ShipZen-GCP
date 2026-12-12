@@ -584,9 +584,6 @@ async def websocket_deployment_status(websocket: WebSocket, project_id: str, dep
 async def stream_logs(request: Request, project_id: str, deployment_id: str,
                       project: dict = Depends(verify_project_access)):
 
-    # Add timeout to SSE Pub/Sub listen to prevent leaked subscriptions
-    import asyncio
-
     async def event_stream():
         pubsub = _aioredis_client.pubsub()
         await pubsub.subscribe(f"shipzen:logs:{deployment_id}")
@@ -742,7 +739,7 @@ def get_build_logs(request: Request, project_id: str, deployment_id: str, build_
 def restart_deployment(request: Request, project_id: str, deployment_id: str, current_user: User = Depends(get_current_user)):
     """Restart a deployment by patching its pod template with a new restartedAt annotation."""
     project = verify_project_write_access(project_id, current_user)
-    deployment = _get_deployment_or_404(project_id, deployment_id)
+    _get_deployment_or_404(project_id, deployment_id)  # 404s unless it belongs to this project
 
     # The controller names the Kubernetes Deployment after the full deployment_id
     # (controller/main.py renders app-deployment.yaml.j2 with deployment_name=d_id).

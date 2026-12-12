@@ -220,7 +220,8 @@ def test_build_images_can_be_pinned_from_the_environment(monkeypatch):
     monkeypatch.setenv("KANIKO_IMAGE", "gcr.io/kaniko-project/executor:v1.23.2@sha256:" + "b" * 64)
     monkeypatch.setenv("GIT_CLONE_IMAGE", "alpine/git:2.43.0@sha256:" + "c" * 64)
     spec = importlib.util.spec_from_file_location("builder_pinned", ROOT / "worker" / "builder.py")
-    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
     job = mod.DockerfileBuilder().generate_job_manifest("abcdef12-0000", "https://github.com/o/r", "main", "i:t", {})
     pod = job["spec"]["template"]["spec"]
     assert pod["containers"][0]["image"].endswith("b" * 64)

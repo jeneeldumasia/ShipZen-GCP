@@ -20,8 +20,8 @@ export function RestartAppButton({
       setLoading(true);
       await api.deployments.restart(projectId, deploymentId);
       router.refresh();
-    } catch (err: any) {
-      alert(err.message || "Failed to restart deployment");
+    } catch (err) {
+      alert((err instanceof Error && err.message) || "Failed to restart deployment");
     } finally {
       setLoading(false);
     }

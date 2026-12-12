@@ -1,10 +1,9 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { Server } from "lucide-react";
-import Link from "next/link";
-import { getBaseUrl } from "@/lib/api";
+import { getBaseUrl, type AdminDeployment } from "@/lib/api";
 
-async function getGlobalDeployments(token: string) {
+async function getGlobalDeployments(token: string): Promise<AdminDeployment[]> {
   const res = await fetch(`${getBaseUrl()}/admin/deployments`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store"
@@ -49,7 +48,7 @@ export default async function AdminDeploymentsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-canvas-border">
-            {deployments.map((d: any) => (
+            {deployments.map((d) => (
               <tr key={d.deployment_id} className="hover:bg-canvas-border/10 transition-colors">
                 <td className="px-6 py-4">
                   <div className="font-medium text-text-primary truncate max-w-[200px]" title={d.repo_url}>

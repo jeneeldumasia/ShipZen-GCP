@@ -2,7 +2,9 @@
 
 import { Check, Loader2 } from "lucide-react";
 
-type DeploymentState = "Queued" | "Building" | "Deploying" | "Verifying" | "Running" | "Failed" | "Cancelled";
+import type { Deployment } from "@/lib/api";
+
+type DeploymentState = Deployment["state"] | "Cancelled";
 
 // The real pipeline: the worker builds, the controller starts the release.
 // (A "Verifying" step was shown here, but nothing ever sets that state.)

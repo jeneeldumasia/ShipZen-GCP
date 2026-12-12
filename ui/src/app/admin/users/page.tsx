@@ -2,10 +2,10 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Shield, ShieldAlert, User as UserIcon } from "lucide-react";
-import { getBaseUrl } from "@/lib/api";
+import { getBaseUrl, type AdminUser } from "@/lib/api";
 import { SuspendButton } from "./SuspendButton";
 
-async function getUsers(token: string) {
+async function getUsers(token: string): Promise<AdminUser[]> {
   const res = await fetch(`${getBaseUrl()}/admin/users`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store"
@@ -63,7 +63,7 @@ export default async function AdminUsersPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-canvas-border">
-            {users.map((u: any) => (
+            {users.map((u) => (
               <tr key={u.id} className="hover:bg-canvas-border/50 transition-colors">
                 <td className="px-6 py-4 font-mono text-xs">{u.id}</td>
                 <td className="px-6 py-4">{u.email || "No Email"}</td>

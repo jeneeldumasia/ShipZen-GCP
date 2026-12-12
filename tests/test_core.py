@@ -193,7 +193,7 @@ def test_env_var_secret_id_uses_project_id():
 @pytest.mark.asyncio
 async def test_analyze_repo_branch_validation():
     """Branch names with spaces / special chars must be rejected with HTTP 400."""
-    from api.main import analyze_repo, AnalyzeRequest
+    from api.main import analyze_repo
     from api.auth import User
     from fastapi import HTTPException, Request
 

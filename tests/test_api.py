@@ -2,7 +2,6 @@ import os
 import sys
 os.environ.setdefault("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/shipzen_test")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "api")))
-import pytest
 from unittest.mock import patch, MagicMock
 
 # --- API Tests ---
@@ -18,8 +17,6 @@ def test_keyset_pagination_logic():
         mock_conn.cursor.return_value.__enter__.return_value = mock_cur
         
         # Test valid cursor
-        from fastapi import Request
-        from api.auth import User
         # We just want to mock out enough to test the SQL query formation but since
         # it's closely tied to FastAPI dependencies, we can just test the logic directly
         # or use FastAPI TestClient. For this unit test, let's verify we handled the flaw:
@@ -51,4 +48,3 @@ def test_webhook_auth_logic():
     
     # Simulating the check
     assert last_deploy_repo_url != incoming_repo_url, "Webhook should be rejected!"
-import api.main

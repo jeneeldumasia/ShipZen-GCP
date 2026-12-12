@@ -9,7 +9,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect("/login");
   }
 
-  const token = (session as any).accessToken;
+  const token = (session as { accessToken?: string }).accessToken;
   
   // Verify admin status
   try {
@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     } else {
       redirect("/");
     }
-  } catch (e) {
+  } catch {
     redirect("/");
   }
 

@@ -1,7 +1,7 @@
 import { Link } from 'next-view-transitions';
 import { auth, signOut } from "@/auth";
 import { getBaseUrl } from "@/lib/api";
-import { Terminal, LayoutDashboard, Settings, LogOut, UserRound } from "lucide-react";
+import { Terminal, LogOut, UserRound } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NavLinks } from "@/components/NavLinks";
 import { EmailToggle } from "@/components/EmailToggle";
@@ -10,7 +10,7 @@ export async function Navigation() {
   const session = await auth();
   if (!session) return null;
 
-  const token = (session as any).accessToken;
+  const token = (session as { accessToken?: string }).accessToken;
   let isAdmin = false;
   let emailsOn = true;
   try {
@@ -23,9 +23,9 @@ export async function Navigation() {
       isAdmin = !!data.is_admin;
       emailsOn = data.email_notifications !== false;
     }
-  } catch (e) {}
+  } catch {}
 
-  const user = session.user as any;
+  const user = session.user;
   const initials = user?.name
     ? user.name.split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 2)
     : user?.email?.[0]?.toUpperCase() ?? null;

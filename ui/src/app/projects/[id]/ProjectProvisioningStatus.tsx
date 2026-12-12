@@ -21,7 +21,7 @@ export function ProjectProvisioningStatus({ projectId, initialStatus }: { projec
           setStatus(proj.status);
           router.refresh();
         }
-      } catch (e) {
+      } catch {
         // ignore fetch errors
       }
     }, 3000);

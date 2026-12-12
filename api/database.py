@@ -85,7 +85,6 @@ def get_connection():
 get_db_connection = get_connection
 
 
-
 def get_or_create_user(user_id: str, email: str = None, login: str = None) -> dict:
     """Gets a user by ID, or creates them.
 
