@@ -50,7 +50,7 @@ EXPECTED_ROUTES = {
     ("PUT", "/projects/{project_id}/scaling"),
     ("PUT", "/users/me/notifications"),
     ("GET", "/projects/{project_id}/subdomain/status"),
-    ("POST", "/projects/{project_id}/rollback"),
+    ("POST", "/projects/{project_id}/rollback"), ("GET", "/projects/{project_id}/rollback"),
     ("WS", "/ws/projects/{project_id}/deployments/{deployment_id}/status"),
     ("WS", "/ws/projects/{project_id}/deployments/{deployment_id}/logs"),
     ("GET", "/projects/{project_id}/deployments/{deployment_id}/logs/stream"),
@@ -401,11 +401,14 @@ def test_cancel(env):
 def test_rollback(env):
     pid = _make_project(env)
     env.as_user("owner")
+    assert env.client.get(f"/projects/{pid}/rollback").status_code == 404
     assert env.client.post(f"/projects/{pid}/rollback").status_code == 409  # nothing to roll back to
     _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state, created_at)
             VALUES ('old', %s, 'https://github.com/o/r', 'img:old', 0, 8080, 'Running', NOW() - INTERVAL '1 hour'),
                    ('live', %s, 'https://github.com/o/r', 'img:live', 1, 8080, 'Running', NOW())""", (pid, pid))
     env.as_user("viewer")
+    target = env.client.get(f"/projects/{pid}/rollback").json()  # viewers may see it, not use it
+    assert target["deployment_id"] == "old" and target["instant"] is False
     assert env.client.post(f"/projects/{pid}/rollback").status_code == 403
     env.as_user("editor")
     r = env.client.post(f"/projects/{pid}/rollback")
@@ -1592,3 +1595,14 @@ def test_the_project_list_pages_with_offset(env):
     second = env.client.get("/projects?limit=2&offset=2").json()
     assert len(first) == 2 and len(second) == 1
     assert not {p["id"] for p in first} & {p["id"] for p in second}
+
+
+def test_rollback_target_skips_releases_with_the_live_image(env):
+    pid = _make_project(env)
+    _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state, created_at)
+            VALUES ('same', %s, 'https://github.com/o/r', 'img:live', 0, 8080, 'Running', NOW() - INTERVAL '1 hour'),
+                   ('live', %s, 'https://github.com/o/r', 'img:live', 1, 8080, 'Running', NOW())""", (pid, pid))
+    env.as_user("owner")
+    # A redeploy of the same image is no rollback target, so the button should not show.
+    assert env.client.get(f"/projects/{pid}/rollback").status_code == 404
+    assert env.client.post(f"/projects/{pid}/rollback").status_code == 409

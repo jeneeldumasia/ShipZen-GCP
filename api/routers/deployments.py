@@ -260,6 +260,51 @@ def cancel_deployment(request: Request, project_id: str, deployment_id: str, pro
 RELEASE_GRACE_MINUTES = int(os.getenv("RELEASE_GRACE_MINUTES", "10"))
 
 
+def _rollback_target(cur, project_id: str, project: dict):
+    """(live release, the release a rollback returns to), either may be None.
+
+    When a release goes live the controller leaves older releases in state
+    'Running' but scales them to replicas=0. The live release is the one the
+    project points at, else the newest running one. The target is the newest
+    other Running production release with a different image, whether still in
+    its blue-green grace period (replicas > 0) or already scaled to 0.
+    (Picking the newest 'Running' row, as once, re-deployed the live image.)
+    """
+    cur.execute("""
+        SELECT deployment_id, image_uri FROM deployments
+        WHERE project_id = %s AND kind = 'production' AND state = 'Running' AND replicas > 0
+        ORDER BY (deployment_id = %s) DESC, created_at DESC LIMIT 1;
+    """, (project_id, project.get("live_deployment_id") or ""))
+    live = cur.fetchone()
+    cur.execute("""
+        SELECT * FROM deployments
+        WHERE project_id = %s AND kind = 'production' AND state = 'Running'
+          AND deployment_id IS DISTINCT FROM %s
+          AND image_uri IS DISTINCT FROM %s
+        ORDER BY created_at DESC LIMIT 1;
+    """, (project_id, live["deployment_id"] if live else None, live["image_uri"] if live else None))
+    return live, cur.fetchone()
+
+
+@router.get("/projects/{project_id}/rollback", tags=["Deployments"])
+@limiter.limit("100/minute")
+def rollback_target(request: Request, project_id: str, project: dict = Depends(verify_project_access)):
+    """What Roll back would return to, without doing it: 404 when there's nothing."""
+    with get_connection() as conn:
+        with conn.cursor(cursor_factory=DictCursor) as cur:
+            _, target = _rollback_target(cur, project_id, project)
+    if not target:
+        raise HTTPException(status_code=404, detail="No earlier release to roll back to.")
+    return {
+        "deployment_id": target["deployment_id"],
+        "commit_sha": target.get("commit_sha"),
+        "commit_message": target.get("commit_message"),
+        "created_at": target["created_at"].isoformat() if target.get("created_at") else None,
+        # Still running in its grace period: the switch back is immediate.
+        "instant": bool(target["replicas"] and target["replicas"] > 0),
+    }
+
+
 @router.post("/projects/{project_id}/rollback", status_code=202, tags=["Deployments"])
 @limiter.limit("5/minute")
 def rollback_deployment(request: Request, project_id: str, project: dict = Depends(verify_project_write_access), current_user: User = Depends(get_current_user)):
@@ -267,29 +312,7 @@ def rollback_deployment(request: Request, project_id: str, project: dict = Depen
 
     with get_connection() as conn:
         with conn.cursor(cursor_factory=DictCursor) as cur:
-            # Find the previous good release. When a release goes live the controller
-            # leaves older releases in state 'Running' but scales them to replicas=0,
-            # so "previous good" = newest scaled-down Running release whose image is
-            # not the one currently serving traffic. (Picking the newest 'Running' row,
-            # as before, just re-deployed the live image.)
-            # The live release: the one the project points at, else the newest
-            # running one. "Previous good" = the newest other Running release
-            # with a different image, whether still in its blue-green grace
-            # period (replicas > 0) or already scaled to 0.
-            cur.execute("""
-                SELECT deployment_id, image_uri FROM deployments
-                WHERE project_id = %s AND kind = 'production' AND state = 'Running' AND replicas > 0
-                ORDER BY (deployment_id = %s) DESC, created_at DESC LIMIT 1;
-            """, (project_id, project.get("live_deployment_id") or ""))
-            live = cur.fetchone()
-            cur.execute("""
-                SELECT * FROM deployments
-                WHERE project_id = %s AND kind = 'production' AND state = 'Running'
-                  AND deployment_id IS DISTINCT FROM %s
-                  AND image_uri IS DISTINCT FROM %s
-                ORDER BY created_at DESC LIMIT 1;
-            """, (project_id, live["deployment_id"] if live else None, live["image_uri"] if live else None))
-            last_good = cur.fetchone()
+            live, last_good = _rollback_target(cur, project_id, project)
 
             if not last_good:
                 raise HTTPException(
