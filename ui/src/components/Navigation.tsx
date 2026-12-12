@@ -82,7 +82,8 @@ export async function Navigation() {
             <button
               type="submit"
               className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-canvas-border/30 transition-all"
-              title={`Sign out (${user?.email})`}
+              title={user?.email ? `Sign out (${user.email})` : "Sign out"}
+              aria-label="Sign out"
             >
               <LogOut size={14} />
             </button>

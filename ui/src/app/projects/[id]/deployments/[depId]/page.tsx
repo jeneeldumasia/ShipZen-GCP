@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
 import type { Metadata } from "next";
-import { api, canWrite, isNotFound, releaseUrl, shownState } from "@/lib/api";
+import { api, canWrite, describeTrigger, isNotFound, releaseUrl, shownState } from "@/lib/api";
+import { LocalTime } from "@/components/LocalTime";
 import { getDeployment, getProject } from "@/lib/cached";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
@@ -120,7 +121,24 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
       </div>
 
       <div className="text-center mb-8">
-        <p className="text-lg font-mono text-text-secondary opacity-50">{deployment.repo_url}</p>
+        {deployment.commit_message && (
+          <p className="text-lg text-text-primary mb-1 truncate" title={deployment.commit_message}>
+            {deployment.commit_message.split("\n")[0]}
+          </p>
+        )}
+        <p className={`font-mono text-text-secondary ${deployment.commit_message ? "text-sm opacity-75" : "text-lg opacity-50"}`}>{deployment.repo_url}</p>
+        <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-secondary mt-2">
+          {deployment.commit_sha && (
+            deployment.commit_url
+              ? <a href={deployment.commit_url} target="_blank" rel="noopener noreferrer" className="font-mono hover:text-brand">{deployment.commit_sha.slice(0, 7)}</a>
+              : <span className="font-mono">{deployment.commit_sha.slice(0, 7)}</span>
+          )}
+          {deployment.branch && <span>on {deployment.branch}</span>}
+          {deployment.commit_author && <span>by {deployment.commit_author}</span>}
+          {deployment.kind === "preview" && <span>· preview{deployment.pr_number ? ` for PR #${deployment.pr_number}` : ""}</span>}
+          {deployment.triggered_by && deployment.kind !== "preview" && <span>· {describeTrigger(deployment.triggered_by)}</span>}
+          {deployment.created_at && <span>· started <LocalTime iso={deployment.created_at} /></span>}
+        </p>
         <p className="text-xs font-mono text-text-secondary uppercase tracking-widest mt-2">
           {shortId} • PORT {deployment.port}{isLiveRelease && " • LIVE RELEASE"}
         </p>

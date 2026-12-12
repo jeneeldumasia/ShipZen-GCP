@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  ApiError, apiErrorMessage, auditActor, projectAppUrl, releaseUrl, rollbackQuestion, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
+  ApiError, apiErrorMessage, auditActor, describeTrigger, projectAppUrl, releaseUrl, rollbackQuestion, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
 } from "./api.ts";
 
 const fixture = JSON.parse(
@@ -144,4 +144,11 @@ test("platform changes in the admin audit log read as sentences", () => {
   assert.equal(describeAudit({ action: "UPDATE_ROLE", details: { new_role: "admin" } }), "changed a user's role to admin");
   assert.equal(describeAudit({ action: "PAUSE_DEPLOYS", details: {} }), "paused all deploys");
   assert.equal(describeAudit({ action: "SOMETHING_NEW", details: {} }), "something new");
+});
+
+test("describeTrigger names what started a deployment", () => {
+  assert.equal(describeTrigger("push"), "push");
+  assert.equal(describeTrigger("user:abc"), "manual deploy");
+  assert.equal(describeTrigger("redeploy:dep-1"), "redeploy");
+  assert.equal(describeTrigger("something-new"), "something-new");
 });

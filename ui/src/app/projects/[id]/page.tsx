@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
-import { api, Deployment, RollbackTarget, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound, projectAppUrl, shownState } from "@/lib/api";
+import { api, Deployment, RollbackTarget, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound, projectAppUrl, shownState, describeTrigger } from "@/lib/api";
 import { getProject } from "@/lib/cached";
 import { appDashboardUrl } from "@/lib/grafana";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -21,15 +21,6 @@ import { Members } from "./Members";
 import { Activity } from "./Activity";
 import { Suspense } from "react";
 import { LocalTime } from "@/components/LocalTime";
-
-function describeTrigger(t: string): string {
-  if (t === "push") return "push";
-  if (t === "rollback") return "rollback";
-  if (t === "preview") return "preview";
-  if (t.startsWith("redeploy:")) return "redeploy";
-  if (t.startsWith("user:")) return "manual deploy";
-  return t;
-}
 
 export const dynamic = "force-dynamic";
 
