@@ -71,7 +71,9 @@ the one the project first deployed; editors can change it under **GitHub
 Integration** on the project page. A project
 builds one release at a time, so a push that arrives while one is building waits:
 the project page shows it, and it deploys as soon as the current release finishes.
-If several arrive meanwhile, only the newest is deployed.
+If several arrive meanwhile, only the newest is deployed. To push without
+deploying (a README fix, say), put `[skip deploy]` in the commit message; only
+the newest commit of the push is checked.
 
 **Pull-request previews.** With the App installed, opening or updating a pull
 request builds a preview of it at its own URL, which ShipZen comments on the pull
