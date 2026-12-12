@@ -14,7 +14,7 @@ from audit import log_audit_event
 from database import get_connection
 from crypto_box import decrypt_value
 from helpers import check_deploy_limits, image_uri_for, queue_deployment
-from pushes import handle_push_while_in_flight, insert_push_deployment, last_port
+from pushes import deploy_push
 from ratelimit import limiter
 from validation import valid_branch
 
@@ -108,15 +108,10 @@ async def github_webhook(request: Request, project_id: str):
                     raise HTTPException(
                         status_code=403, detail="Webhook repository does not match project's repository")
 
-                commit = _head_commit(payload)
-                waiting = handle_push_while_in_flight(cur, project_id, repo_url, branch, commit)
-                if waiting:
-                    conn.commit()
-                    return JSONResponse(status_code=202, content={"message": waiting})
-
-                deployment_id = insert_push_deployment(
-                    cur, project_id, repo_url, branch, last_port(cur, project_id), commit)
+                deployment_id, waiting = deploy_push(cur, project_id, repo_url, branch, _head_commit(payload))
             conn.commit()
+            if waiting:
+                return JSONResponse(status_code=202, content={"message": waiting})
     except HTTPException:
         raise
     except Exception as e:
@@ -234,15 +229,12 @@ async def github_app_webhook(request: Request):
         try:
             with get_connection() as conn:
                 with conn.cursor() as cur:
-                    commit = _head_commit(payload)
-                    waiting = handle_push_while_in_flight(cur, project_id, matched_repo_url, branch, commit)
-                    if waiting:
-                        conn.commit()
-                        logger.info(f"GitHub App push for {project_id}: {waiting}")
-                        continue
-                    deployment_id = insert_push_deployment(
-                        cur, project_id, matched_repo_url, branch, last_port(cur, project_id), commit)
+                    deployment_id, waiting = deploy_push(
+                        cur, project_id, matched_repo_url, branch, _head_commit(payload))
                 conn.commit()
+                if waiting:
+                    logger.info(f"GitHub App push for {project_id}: {waiting}")
+                    continue
         except Exception as e:
             logger.error(
                 f"Failed to process webhook DB insert for {project_id}: {e}")

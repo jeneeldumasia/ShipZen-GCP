@@ -11,6 +11,7 @@ enforces it). When a push arrives while one is, it is not dropped:
 """
 import logging
 
+import psycopg2
 from fastapi import HTTPException
 
 from audit import log_audit_event
@@ -91,6 +92,29 @@ def handle_push_while_in_flight(cur, project_id: str, repo_url: str, branch: str
         (project_id, repo_url, branch, *commit))
     logger.info(f"Push to {project_id} saved until its current deployment finishes")
     return "This push will deploy when the current deployment finishes."
+
+
+def deploy_push(cur, project_id: str, repo_url: str, branch: str, commit: tuple):
+    """Deploy a push now, or save it if a deployment is in flight.
+
+    Returns (deployment_id, None) when it was queued, or (None, message) when
+    it waits. Two deliveries at the same moment can both see nothing in flight;
+    the second then hits the one-in-flight unique index and is saved instead of
+    failing with a 500."""
+    waiting = handle_push_while_in_flight(cur, project_id, repo_url, branch, commit)
+    if waiting:
+        return None, waiting
+    cur.execute("SAVEPOINT deploy_push;")
+    try:
+        deployment_id = insert_push_deployment(cur, project_id, repo_url, branch, last_port(cur, project_id), commit)
+    except psycopg2.errors.UniqueViolation:
+        cur.execute("ROLLBACK TO SAVEPOINT deploy_push;")
+        waiting = handle_push_while_in_flight(cur, project_id, repo_url, branch, commit)
+        if waiting is None:
+            raise
+        return None, waiting
+    cur.execute("RELEASE SAVEPOINT deploy_push;")
+    return deployment_id, None
 
 
 def start_pending_pushes_once() -> int:

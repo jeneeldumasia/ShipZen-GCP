@@ -884,6 +884,25 @@ def test_a_redelivered_push_is_not_saved_again(env):
     assert _sql("SELECT count(*) FROM pending_pushes") == [(0,)]
 
 
+def test_two_pushes_at_the_same_moment_dont_fail(env):
+    pid = _make_project(env)
+    _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state, commit_sha)
+            VALUES ('d1', %s, 'https://github.com/o/r.git', 'img', 1, 8080, 'Building', %s)""", (pid, "a" * 40))
+    # The other delivery's deployment wasn't visible when this one looked.
+    real = _find("handle_push_while_in_flight")
+    calls = []
+
+    def first_sees_nothing(*args):
+        calls.append(1)
+        return None if len(calls) == 1 else real(*args)
+
+    env.stubs.set("handle_push_while_in_flight", first_sees_nothing)
+    r = _push(env, pid, "b" * 40)
+    assert r.status_code == 202 and "when the current deployment finishes" in r.json()["message"]
+    assert _sql("SELECT commit_sha FROM pending_pushes WHERE project_id = %s", (pid,)) == [("b" * 40,)]
+    assert _sql("SELECT count(*) FROM deployments") == [(1,)]
+
+
 def test_saved_pushes_follow_deploy_limits_and_deleted_projects(env):
     paused, gone = _make_project(env, name="Paused"), _make_project(env, name="Gone")
     for pid in (paused, gone):
