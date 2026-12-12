@@ -61,6 +61,7 @@ EXPECTED_ROUTES = {
     ("GET", "/projects/{project_id}/deployments/{deployment_id}/builds/{build_id}/logs"),
     ("GET", "/projects/{project_id}/audit"), ("GET", "/audit"),
     ("GET", "/projects/{project_id}/env"), ("PUT", "/projects/{project_id}/env"),
+    ("POST", "/projects/{project_id}/env/import"),
     ("DELETE", "/projects/{project_id}/env/{key}"),
     ("GET", "/projects/{project_id}/secrets"), ("POST", "/projects/{project_id}/secrets"),
     ("DELETE", "/projects/{project_id}/secrets/{key}"),
@@ -502,6 +503,41 @@ def test_env_vars(env):
     env.as_user("editor")
     assert env.client.delete(f"/projects/{pid}/env/API_KEY").status_code == 200
     assert env.sm.keys(pid) == set()
+
+
+def test_a_pasted_env_file_is_imported_in_one_change(env):
+    pid = _make_project(env)
+    url = f"/projects/{pid}/env/import"
+    env.as_user("viewer")
+    assert env.client.post(url, json={"vars": {"A": "1"}}).status_code == 403
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "KEEP", "value": "k"}).status_code == 200
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "DB_URL", "value": "old"}).status_code == 200
+    r = env.client.post(url, json={"vars": {"DB_URL": "postgres://x", "API_KEY": "s3cret"}})
+    assert r.status_code == 200 and r.json() == {"added": ["API_KEY"], "updated": ["DB_URL"]}
+    assert json.loads(env.sm.data[f"shipzen-project-{pid}"]) == {
+        "KEEP": "k", "DB_URL": "postgres://x", "API_KEY": "s3cret"}
+    # Bad names are refused as a whole, naming them; nothing is saved.
+    r = env.client.post(url, json={"vars": {"GOOD": "1", "bad-name": "2", "1X": "3"}})
+    assert r.status_code == 422 and "1X, bad-name" in r.text
+    assert env.client.post(url, json={"vars": {}}).status_code == 422
+    assert env.sm.keys(pid) == {"KEEP", "DB_URL", "API_KEY"}
+    # The audit entry names the keys, never the values.
+    details = _sql("SELECT details FROM audit_logs WHERE action = 'IMPORT_ENV'")
+    assert details == [({"added": ["API_KEY"], "updated": ["DB_URL"]},)]
+
+
+def test_variables_past_the_secret_size_limit_are_refused_clearly(env):
+    pid = _make_project(env)
+    env.as_user("editor")
+    big = "x" * (30 * 1024)
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "A", "value": big}).status_code == 200
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "B", "value": big}).status_code == 200
+    r = env.client.put(f"/projects/{pid}/env", json={"key": "C", "value": big})
+    assert r.status_code == 413 and "64 KB" in r.json()["detail"]
+    assert env.client.post(f"/projects/{pid}/secrets", json={"key": "C", "value": big}).status_code == 413
+    assert env.client.post(f"/projects/{pid}/env/import", json={"vars": {"C": big}}).status_code == 413
+    assert env.sm.keys(pid) == {"A", "B"}
 
 
 def test_secrets_share_the_env_store_and_are_masked(env):

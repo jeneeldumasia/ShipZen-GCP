@@ -371,6 +371,11 @@ export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
     case "RESTART": return "restarted the app";
     case "UPDATE_ENV": return `set the variable ${str("key")}`.trimEnd();
     case "DELETE_ENV": return `removed the variable ${str("key")}`.trimEnd();
+    case "IMPORT_ENV": {
+      const n = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).length : 0);
+      const total = n("added") + n("updated");
+      return `imported ${total} variable${total === 1 ? "" : "s"} from a .env file`;
+    }
     case "UPDATE_SECRET": return `set the secret ${str("key")}`.trimEnd();
     case "DELETE_SECRET": return `removed the secret ${str("key")}`.trimEnd();
     case "APPLY_ENV": return "redeployed to apply variables";
@@ -568,6 +573,12 @@ export const api = {
       request<{ message: string }>(`/projects/${projectId}/env`, {
         method: "PUT",
         body: JSON.stringify({ key, value }),
+      }),
+    /** Add or update several variables in one change (e.g. a pasted .env file). */
+    import: (projectId: string, vars: Record<string, string>) =>
+      request<{ added: string[]; updated: string[] }>(`/projects/${projectId}/env/import`, {
+        method: "POST",
+        body: JSON.stringify({ vars }),
       }),
     delete: (projectId: string, key: string) =>
       request<{ message: string }>(`/projects/${projectId}/env/${key}`, {
