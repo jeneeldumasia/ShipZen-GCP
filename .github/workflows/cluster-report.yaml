@@ -76,6 +76,23 @@ jobs:
 
           note "Tenant namespaces" "$(kubectl get ns -l shipzen.jeneeldumasia.codes/tenant=true 2>&1)"
 
+      # GitHub keeps only 10 notices per step, so tenant apps get a step of their own.
+      - name: Tenant apps
+        run: |
+          gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+          note() {  # note <title> <text>: one annotation, newlines escaped, capped at ~60 lines
+            local body
+            # Redact anything that looks like a credential before it becomes a public annotation.
+            body="$(printf '%s' "$2" | tail -n 60 \
+              | sed -E -e 's/ya29\.[A-Za-z0-9._-]+/ya29.<redacted>/g' \
+                       -e 's/(gh[pousr]_)[A-Za-z0-9]{20,}/\1<redacted>/g' \
+                       -e 's/(^| )(-p|--password|--token|token[=:]) *[^ ]{16,}/\1\2 <redacted>/gI' \
+              | sed -e 's/%/%25/g')"
+            body="${body//$'\n'/%0A}"
+            echo "::notice title=$1::${body:-<empty>}"
+          }
+
           # Tenant apps: what isn't ready and why (image pulls, crashes, events). No app
           # logs: run annotations on this public repo are public, and logs can hold user data.
           for ns in $(kubectl get ns -l shipzen.jeneeldumasia.codes/tenant=true -o jsonpath='{.items[*].metadata.name}'); do
