@@ -14,8 +14,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const page = pageNumber((await searchParams).page);
   // No catch: if the API can't be reached, the error page (with Try again)
   // shows instead of "no projects", which read as if they had been deleted.
-  const projects: Project[] = await api.projects.list((page - 1) * PROJECTS_PAGE_SIZE);
-  const pager = <PageLinks basePath="/projects" page={page} hasMore={projects.length === PROJECTS_PAGE_SIZE} noun="projects" />;
+  const fetched: Project[] = await api.projects.list((page - 1) * PROJECTS_PAGE_SIZE, PROJECTS_PAGE_SIZE + 1);
+  // One more than a page tells whether an older page exists: with exactly 50
+  // projects, "Older" used to lead to an empty page.
+  const hasMore = fetched.length > PROJECTS_PAGE_SIZE;
+  const projects = fetched.slice(0, PROJECTS_PAGE_SIZE);
+  const pager = <PageLinks basePath="/projects" page={page} hasMore={hasMore} noun="projects" />;
 
   return (
     <div>

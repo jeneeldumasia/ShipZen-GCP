@@ -17,7 +17,11 @@ export default async function AdminProjectsPage({ searchParams }: { searchParams
   if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
 
   const page = pageNumber((await searchParams).page);
-  const projects = await api.projects.list((page - 1) * PROJECTS_PAGE_SIZE);
+  const fetched = await api.projects.list((page - 1) * PROJECTS_PAGE_SIZE, PROJECTS_PAGE_SIZE + 1);
+  // One more than a page tells whether an older page exists: with exactly 50
+  // projects, "Older" used to lead to an empty page.
+  const hasMore = fetched.length > PROJECTS_PAGE_SIZE;
+  const projects = fetched.slice(0, PROJECTS_PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -75,7 +79,7 @@ export default async function AdminProjectsPage({ searchParams }: { searchParams
           </tbody>
         </table>
       </div>
-      <PageLinks basePath="/admin/projects" page={page} hasMore={projects.length === PROJECTS_PAGE_SIZE} noun="projects" />
+      <PageLinks basePath="/admin/projects" page={page} hasMore={hasMore} noun="projects" />
     </div>
   );
 }
