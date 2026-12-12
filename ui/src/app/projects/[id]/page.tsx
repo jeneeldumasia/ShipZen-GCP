@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap } from "lucide-react";
-import { api, Deployment, canManage, canWrite } from "@/lib/api";
+import { api, Deployment, canManage, canWrite, isNotFound } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MetricCard } from "@/components/MetricCard";
 import { EmptyState } from "@/components/EmptyState";
@@ -32,8 +32,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   let project;
   let deployments: Deployment[] = [];
 
+  // Only a missing project is "not found"; an API that is down or restarting
+  // goes to the error page (with Try again) instead of a misleading 404.
   try { project = await api.projects.get(resolvedParams.id); }
-  catch { notFound(); }
+  catch (e) { if (isNotFound(e)) notFound(); throw e; }
 
   try { deployments = await api.deployments.list(resolvedParams.id); }
   catch {}

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { canManage, canWrite, k8sSlug } from "./api.ts";
+import { ApiError, canManage, canWrite, isNotFound, k8sSlug } from "./api.ts";
 
 const fixture = JSON.parse(
   readFileSync(new URL("../../../tests/fixtures/slug-cases.json", import.meta.url), "utf8"),
@@ -29,4 +29,15 @@ test("only owners and admins can manage a project", () => {
   assert.equal(canManage("admin"), true);
   assert.equal(canManage("editor"), false);
   assert.equal(canManage("viewer"), false);
+});
+
+test("only a 404 or 403 from the API counts as not found", () => {
+  // Anything else (API down, 500, expired sign-in) must reach the error page,
+  // not tell the user their project doesn't exist.
+  assert.equal(isNotFound(new ApiError("Project not found", 404)), true);
+  assert.equal(isNotFound(new ApiError("No access", 403)), true);
+  assert.equal(isNotFound(new ApiError("Server error", 500)), false);
+  assert.equal(isNotFound(new ApiError("Unauthorized", 401)), false);
+  assert.equal(isNotFound(new TypeError("fetch failed")), false);
+  assert.equal(new ApiError("x", 404).message, "x");
 });
