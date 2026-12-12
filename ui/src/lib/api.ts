@@ -60,6 +60,31 @@ export class ApiError extends Error {
   }
 }
 
+/** A sentence for a failed API call, whatever shape its body has.
+ *
+ *  FastAPI's own errors carry a string `detail`, but a rejected request body
+ *  (422) carries a list of problems, and the rate limiter answers
+ *  `{"error": ...}`: both used to reach the page as "[object Object]" or a
+ *  bare "HTTP 429". */
+export function apiErrorMessage(status: number, body: unknown): string {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  if (typeof b.detail === "string" && b.detail) return b.detail;
+  if (Array.isArray(b.detail) && b.detail.length) {
+    const first = b.detail[0] as { msg?: unknown; loc?: unknown };
+    const msg = typeof first?.msg === "string" ? first.msg : "";
+    if (msg.startsWith("Value error, ")) return msg.slice("Value error, ".length);
+    const loc = Array.isArray(first?.loc) ? first.loc.filter((p) => p !== "body" && p !== "query") : [];
+    const field = loc.length ? String(loc[loc.length - 1]) : "";
+    if (msg) return field ? `${field}: ${msg}` : msg;
+  }
+  if (status === 429) return "Too many requests. Wait a minute and try again.";
+  if (typeof b.message === "string" && b.message) return b.message;
+  if (status === 502 || status === 503 || status === 504) {
+    return `ShipZen's API isn't answering right now (HTTP ${status}). Try again in a moment.`;
+  }
+  return `HTTP ${status}`;
+}
+
 /** True for a project or deployment the caller can't see: missing (404) or
  *  not theirs (403, which shouldn't reveal that it exists). */
 export function isNotFound(e: unknown): boolean {
@@ -87,12 +112,11 @@ async function request<T>(
   });
 
   if (!res.ok) {
-    let message = `HTTP ${res.status}`;
+    let body: unknown = null;
     try {
-      const body = await res.json();
-      message = body.detail ?? body.message ?? message;
+      body = await res.json();
     } catch {}
-    throw new ApiError(message, res.status);
+    throw new ApiError(apiErrorMessage(res.status, body), res.status);
   }
 
   // 204 No Content or empty body
