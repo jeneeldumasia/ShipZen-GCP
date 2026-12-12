@@ -75,7 +75,7 @@ before running Deploy Platform Infra.
 4. In GitHub: repository → Settings → Secrets and variables → Actions, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 5. Run **Deploy Secrets to GKE**. It stores both in Secret Manager (`shipzen-telegram`) and sends you a test message. The in-cluster relay picks the change up within about 10 minutes, with no restart. Teardown alerts (failed backup, failed teardown) use the repository secrets directly, so they work from step 4 on, even while the platform is down.
 
-To stop messages, store an empty value: `echo -n '{"bot_token": "", "chat_id": ""}' | bash scripts/put-secret.sh shipzen-telegram`.
+To stop messages, see [Change or stop alerts](telegram-alerts.md#change-or-stop-alerts) (an empty `shipzen-telegram` would also remove the Resend key that deploy emails use). For a second channel by email, add an `ALERT_EMAIL` repository secret: [Also get alerts by email](telegram-alerts.md#also-get-alerts-by-email).
 
 **Protect Grafana and ArgoCD with Cloudflare Access** (one-time, free). Both are
 public hostnames behind only an admin password. `terraform/access.tf` puts a

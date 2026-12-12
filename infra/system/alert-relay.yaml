@@ -1,8 +1,10 @@
-# Telegram alerts. Alertmanager's webhook receiver (terraform/monitoring.tf) posts
-# firing/resolved alert groups to this relay, which sends one plain-language
-# message with a Telegram bot. Credentials: Secret Manager "shipzen-telegram"
-# ({"bot_token": "...", "chat_id": "..."}), filled by the Deploy Secrets workflow
-# from the TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID repository secrets.
+# Telegram and email alerts. Alertmanager's webhook receiver (terraform/monitoring.tf)
+# posts firing/resolved alert groups to this relay, which sends one plain-language
+# message with a Telegram bot and, when set up, by email. Credentials: Secret
+# Manager "shipzen-telegram" ({"bot_token", "chat_id", "resend_api_key",
+# "alert_email"}), filled by the Deploy Secrets workflow from repository secrets.
+# Extracting the whole JSON (as notify-secret.yaml does) means a field that isn't
+# set just leaves its file absent, instead of failing the sync.
 apiVersion: external-secrets.io/v1beta1
 kind: ExternalSecret
 metadata:
@@ -15,15 +17,9 @@ spec:
     kind: ClusterSecretStore
   target:
     name: shipzen-telegram
-  data:
-    - secretKey: bot_token
-      remoteRef:
+  dataFrom:
+    - extract:
         key: shipzen-telegram
-        property: bot_token
-    - secretKey: chat_id
-      remoteRef:
-        key: shipzen-telegram
-        property: chat_id
 ---
 apiVersion: apps/v1
 kind: Deployment

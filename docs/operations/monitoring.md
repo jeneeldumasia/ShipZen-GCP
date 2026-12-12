@@ -54,11 +54,13 @@ Rules live in `infra/system/shipzen-alerts.yaml`:
 | AdminChangeMade | any admin change: role, invitation, suspension, deploy freeze or platform restart |
 
 Firing alerts appear in **Problems right now** on the Overview, translated into
-plain words, and go to **Telegram**:
+plain words, and go to **Telegram**, and also by **email** once that is set up
+(a second channel, so an alert still arrives if Telegram is down):
 
 ```mermaid
 flowchart LR
     prom[Prometheus rule fires] --> am[Alertmanager] -->|webhook POST /alert| relay[alert-relay<br/>observability ns] -->|HTTPS Bot API| tg([Your Telegram chat])
+    relay -.->|Resend, optional| mail([Your inbox])
 ```
 
 Alertmanager groups alerts by name and namespace, waits 1 minute before the
@@ -66,7 +68,9 @@ first message, sends updates at most every 5 minutes, repeats an unresolved
 problem every 12 hours, and sends a ✅ message when it clears. Only `warning`,
 `high` and `critical` are sent. The relay (`infra/system/alert-relay/relay.py`)
 uses the same plain words as Grafana. It is only ever called by that webhook;
-nothing polls. Setup steps: [telegram-alerts.md](telegram-alerts.md).
+nothing polls. Alertmanager retries only when no channel got the message, so a
+working channel never gets the same alert twice. Setup steps:
+[telegram-alerts.md](telegram-alerts.md).
 
 Scheduler, controller-manager, etcd and kube-proxy scraping is disabled, because
 GKE manages those and they would raise permanent false alarms.

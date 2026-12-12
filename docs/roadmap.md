@@ -9,7 +9,7 @@ What's open, most important first. Done items are deleted, not ticked:
 
 
 ## Reliability
-3. **Second alert channel** (email) in case Telegram or the relay is down.
+3. **Alerts when the relay itself is down.** Alerts can go to Telegram and email, but both through `alert-relay`; an Alertmanager email receiver (or a dead man's switch) would cover the relay too.
 4. **High availability** when it matters: nodes in more than one zone, Cloud SQL HA, Memorystore instead of in-cluster Redis.
 5. **Keep metrics across rebuilds.** Remote-write Prometheus somewhere outside the cluster, or accept that history resets daily.
 
