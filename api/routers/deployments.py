@@ -14,7 +14,6 @@ from psycopg2.extras import DictCursor
 from fastapi import (APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect)
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
-from kubernetes import client as k8s_client, config as k8s_config
 
 from audit import log_audit_event
 from auth import User, get_current_user
@@ -241,19 +240,9 @@ def cancel_deployment(request: Request, project_id: str, deployment_id: str, pro
     except Exception as e:
         logger.warning(f"Failed to publish status to Redis: {e}")
 
-    # Attempt to kill Kubernetes Job
-    try:
-        try:
-            k8s_config.load_incluster_config()
-        except Exception:
-            # Fallback for local development if needed, though mostly API runs in cluster
-            pass 
-        batch_v1 = k8s_client.BatchV1Api()
-        job_name = f"build-{deployment_id[:8]}"
-        batch_v1.delete_namespaced_job(name=job_name, namespace="shipzen-build", propagation_policy="Background")
-        logger.info(f"Killed builder job {job_name} for cancelled deployment {deployment_id}")
-    except Exception as e:
-        logger.warning(f"Failed to delete kubernetes job for cancelled deployment (may have already completed): {e}")
+    # The worker that runs the build sees the Failed state within seconds and
+    # deletes the build Job itself (the API has no rights in shipzen-build; it
+    # used to try and always failed).
 
     log_audit_event(
         project_id=project_id,

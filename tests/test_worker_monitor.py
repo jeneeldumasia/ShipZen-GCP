@@ -221,3 +221,25 @@ def test_credentials_in_build_output_are_redacted_before_they_go_out(worker):
     env.run()
     assert env.published and all("ghp_" not in line for line in env.published)
     assert env.kept and all("ghp_" not in e["line"] for e in env.kept)
+
+
+def test_a_cancelled_build_is_stopped_and_left_cancelled(worker):
+    """The API can't delete build Jobs, so the worker watches for Cancel itself."""
+    log = "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n"
+    env = Env(worker, job=_job(), logs={"kaniko": log})   # still running
+    env.state.get_deployment.return_value = {"state": "Failed", "last_error": "Cancelled by user"}
+    result = env.run(allow_retry=True)
+
+    assert result is None                       # no automatic-fix retry either
+    assert env.states() == [worker.DeploymentState.BUILDING]   # nothing after: it stays cancelled
+    assert ["crane", "copy"] not in env.commands
+    env.record_build.assert_called_once_with("dep-1", "logs/dep-1/build.log", "Failed")
+    env.batch.delete_namespaced_job.assert_called_once()
+    env.batch.read_namespaced_job.assert_not_called()
+
+
+def test_a_running_build_keeps_going_when_not_cancelled(worker):
+    env = Env(worker, job=_job(succeeded=1), logs={"kaniko": "done\n"})
+    env.state.get_deployment.return_value = {"state": "Building"}
+    env.run()
+    assert env.states()[-1] == "Deploying"
