@@ -1488,3 +1488,23 @@ def test_build_records_go_when_their_stored_log_has_expired(live):
          "('b-new', 'd-live', 'gs://bucket/new.log', 'Success', NOW() - INTERVAL '29 days')")
     assert api._forget_expired_build_logs_once() == 1
     assert _sql("SELECT build_id FROM builds") == [("b-new",)]
+
+
+def test_the_project_counts_every_deployment_and_the_list_pages_through_them(env):
+    pid = _make_project(env)
+    states = ["Running"] * 3 + ["Failed"] * 20 + ["Building", "Superseded"]
+    for i, state in enumerate(states):
+        _sql("INSERT INTO deployments (deployment_id, project_id, repo_url, port, state, updated_at) "
+             "VALUES (%s, %s, 'https://github.com/o/r', 8080, %s, NOW() - make_interval(mins => %s))",
+             (f"dep-{i:02d}", pid, state, i))
+    env.as_user("viewer")
+    counts = env.client.get(f"/projects/{pid}").json()["deployment_counts"]
+    assert counts == {"total": 25, "running": 3, "failed": 20, "active": 1}
+
+    # The UI's "Older deployments" link: <updated_at>|<deployment_id> of the last row.
+    first = env.client.get(f"/projects/{pid}/deployments").json()
+    assert [d["deployment_id"] for d in first] == [f"dep-{i:02d}" for i in range(20)]
+    last = first[-1]
+    older = env.client.get(f"/projects/{pid}/deployments",
+                           params={"cursor": f"{last['updated_at']}|{last['deployment_id']}"}).json()
+    assert [d["deployment_id"] for d in older] == [f"dep-{i:02d}" for i in range(20, 25)]

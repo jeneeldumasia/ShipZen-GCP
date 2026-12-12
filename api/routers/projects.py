@@ -193,7 +193,17 @@ def get_project(request: Request, project_id: str, project: dict = Depends(verif
             cur.execute("SELECT commit_sha, commit_message, received_at FROM pending_pushes "
                         "WHERE project_id = %s;", (project_id,))
             row = cur.fetchone()
+            # The deployments list is paged (20 at a time); these count all of them.
+            cur.execute("""
+                SELECT COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE state = 'Running') AS running,
+                       COUNT(*) FILTER (WHERE state = 'Failed') AS failed,
+                       COUNT(*) FILTER (WHERE state IN ('Queued', 'Building', 'Deploying')) AS active
+                FROM deployments WHERE project_id = %s;
+            """, (project_id,))
+            counts = dict(cur.fetchone())
     out["pending_push"] = _serialize(dict(row)) if row else None
+    out["deployment_counts"] = counts
     return out
 
 

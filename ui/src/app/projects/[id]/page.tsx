@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Plus, Rocket, GitBranch, CheckCircle2, AlertTriangle, Clock, Zap } from "lucide-react";
 import type { Metadata } from "next";
-import { api, Deployment, canManage, canWrite, isNotFound } from "@/lib/api";
+import { api, Deployment, DEPLOYMENTS_PAGE_SIZE, canManage, canWrite, deploymentCursor, isNotFound } from "@/lib/api";
 import { getProject } from "@/lib/cached";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MetricCard } from "@/components/MetricCard";
@@ -37,27 +37,45 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 }
 
-export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProjectPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ before?: string }>;
+}) {
   const resolvedParams = await params;
+  // ?before=<cursor> shows older deployments, a page at a time.
+  const before = (await searchParams).before || undefined;
   let project;
   let deployments: Deployment[] = [];
+  let newest: Deployment[] = [];
 
   // Only a missing project is "not found"; an API that is down or restarting
   // goes to the error page (with Try again) instead of a misleading 404.
   try { project = await getProject(resolvedParams.id); }
   catch (e) { if (isNotFound(e)) notFound(); throw e; }
 
-  try { deployments = await api.deployments.list(resolvedParams.id); }
+  try {
+    [deployments, newest] = await Promise.all([
+      api.deployments.list(resolvedParams.id, before),
+      before ? api.deployments.list(resolvedParams.id) : Promise.resolve([] as Deployment[]),
+    ]);
+    if (!before) newest = deployments;
+  }
   catch {}
 
-  const running  = deployments.filter(d => d.state === "Running").length;
-  const failed   = deployments.filter(d => d.state === "Failed").length;
-  const building = deployments.filter(d => ["Queued","Building","Deploying","Verifying"].includes(d.state)).length;
+  // Counts over every deployment when the API gives them, else over this page.
+  const counts = project.deployment_counts;
+  const total    = counts?.total ?? deployments.length;
+  const running  = counts?.running ?? deployments.filter(d => d.state === "Running").length;
+  const failed   = counts?.failed ?? deployments.filter(d => d.state === "Failed").length;
+  const building = counts?.active ?? deployments.filter(d => ["Queued","Building","Deploying","Verifying"].includes(d.state)).length;
+  const olderHref = deployments.length === DEPLOYMENTS_PAGE_SIZE
+    ? `/projects/${resolvedParams.id}?before=${encodeURIComponent(deploymentCursor(deployments[deployments.length - 1]))}`
+    : null;
   // Hide what the API would refuse anyway (viewers can't deploy; only owners delete).
   const writable = canWrite(project.my_role);
   const manager = canManage(project.my_role);
   // Rollback needs an earlier production release that is still Running.
-  const canRollBack = writable && deployments.filter(d => d.state === "Running" && d.kind !== "preview").length > 1;
+  const canRollBack = writable && newest.filter(d => d.state === "Running" && d.kind !== "preview").length > 1;
 
   return (
     <div>
@@ -99,7 +117,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
       {/* Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <MetricCard label="Total"      value={deployments.length} icon={Zap} />
+        <MetricCard label="Total"      value={total} icon={Zap} />
         <MetricCard label="Running"    value={running}  icon={CheckCircle2} color="green" />
         <MetricCard label="Building"   value={building} icon={Clock}        color="blue" />
         <MetricCard label="Failed"     value={failed}   icon={AlertTriangle} color="red" />
@@ -130,7 +148,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           </div>
         )}
 
-        {deployments.length === 0 ? (
+        {before && deployments.length === 0 ? (
+          <p className="px-6 py-8 text-sm text-text-secondary text-center">No older deployments.</p>
+        ) : deployments.length === 0 ? (
           <EmptyState
             icon={Rocket}
             title="No deployments yet"
@@ -200,6 +220,17 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
               ))}
             </tbody>
           </table>
+        )}
+
+        {(before || olderHref) && (
+          <div className="flex items-center justify-between px-6 py-3 border-t border-canvas-border text-xs">
+            {before ? (
+              <Link href={`/projects/${project.id}`} className="text-brand hover:text-brand-hover">← Newest deployments</Link>
+            ) : <span />}
+            {olderHref && (
+              <Link href={olderHref} className="text-brand hover:text-brand-hover">Older deployments →</Link>
+            )}
+          </div>
         )}
       </div>
 
