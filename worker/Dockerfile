@@ -1,6 +1,6 @@
 FROM mirror.gcr.io/library/python:3.11-slim
 
-RUN apt-get update && apt-get install -y git curl wget tar && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git curl wget tar && rm -rf /var/lib/apt/lists/*
 # crane is checked against the release's published SHA-256 before use.
 ARG CRANE_VERSION=v0.19.1
 ARG CRANE_SHA256=5f2b43c32a901adaaabaa78755d56cea71183954de7547cb4c4bc64b9ac6b2ff

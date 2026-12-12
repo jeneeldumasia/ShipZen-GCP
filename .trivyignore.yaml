@@ -1,0 +1,31 @@
+# Findings the Tests workflow's config-scan job accepts, each with its reason
+# and limited to the file it was found in. Anything else rated HIGH or CRITICAL
+# in Terraform, Kubernetes manifests or Dockerfiles fails the pull request.
+misconfigurations:
+  - id: GCP-0061
+    paths: ["terraform/main.tf"]
+    statement: >-
+      GKE control plane without master authorized networks. Known and
+      documented (docs/security.md, Known gaps): GitHub-hosted runners deploy
+      from changing IP addresses, so a fixed allowlist would block CI. Access
+      still needs a Google identity with IAM rights on the cluster.
+
+  - id: GCP-0015
+    paths: ["terraform/postgres.tf"]
+    statement: >-
+      Cloud SQL doesn't force TLS. The instance has no public IP
+      (ipv4_enabled = false) and is reachable only inside the VPC. Forcing it
+      (ssl_mode = "ENCRYPTED_ONLY") changes the live instance, so it gets its
+      own change and test.
+
+  - id: KSV-0056
+    paths: ["infra/controller/clusterrole.yaml"]
+    statement: >-
+      The controller may delete Services, to clean up a release's Service when
+      its file is removed from the tenants repo. It can't create or edit them.
+
+  - id: GCP-0031
+    paths: ["terraform-devbox/main.tf"]
+    statement: >-
+      The optional dev VM has an ephemeral public IP for outbound downloads
+      only; GCP's default firewall blocks all inbound traffic to it.

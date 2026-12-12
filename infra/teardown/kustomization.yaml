@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # Teardown mode: keep only system namespaces and prune all runtime resources.
+# (This used to list ../system/namespace.yaml directly, which kustomize refuses
+# to build, so the teardown sync never rendered and nothing was pruned by it.)
 resources:
-  - ../system/namespace.yaml
-  - ../system/build-namespace.yaml
+  - ../namespaces
