@@ -71,11 +71,20 @@ class Env:
         self.ports = ports
         self.copy_rc = copy_rc
         self.commands = []
+        self.kept = []
+        self.seq = 0
         self.redis = MagicMock()
-        self.redis.publish.side_effect = lambda channel, line: self.published.append(line)
+        self.redis.incrby.side_effect = self._incrby
+        pipe = self.redis.pipeline.return_value
+        pipe.publish.side_effect = lambda channel, entry: self.published.append(json.loads(entry)["line"])
+        pipe.rpush.side_effect = lambda key, *entries: self.kept.extend(json.loads(e) for e in entries)
         self.state = MagicMock()
         self.record_build = MagicMock()
         self.add_note = MagicMock()
+
+    def _incrby(self, key, amount):
+        self.seq += amount
+        return self.seq
 
     def _run(self, argv, **kwargs):
         self.commands.append(argv[:2])
@@ -125,6 +134,9 @@ def test_a_successful_build_is_promoted_pinned_and_handed_to_deploying(worker):
     assert ("UPDATE deployments SET port = %s WHERE deployment_id = %s;", (3000, "dep-1")) in env.sql
     # Every container's log goes out live, each under its own heading.
     assert env.published == ["── clone ──", "Cloning into /workspace", "── kaniko ──", "Step 1/3", "Pushing image"]
+    # ...and is kept, numbered, for pages opened halfway through.
+    assert [e["n"] for e in env.kept] == [1, 2, 3, 4, 5]
+    assert [e["line"] for e in env.kept] == env.published
     env.batch.delete_namespaced_job.assert_called_once()
 
 
@@ -208,3 +220,4 @@ def test_credentials_in_build_output_are_redacted_before_they_go_out(worker):
               logs={"kaniko": "cloning https://user:ghp_" + "x" * 36 + "@github.com/o/r\n"})
     env.run()
     assert env.published and all("ghp_" not in line for line in env.published)
+    assert env.kept and all("ghp_" not in e["line"] for e in env.kept)

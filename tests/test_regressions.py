@@ -125,7 +125,8 @@ async def test_sse_log_stream_honours_its_deadline():
     pubsub.get_message = MagicMock(side_effect=lambda **k: _awaitable(None))
     pubsub.unsubscribe = MagicMock(side_effect=lambda *a: _awaitable(None))
     pubsub.close = MagicMock(side_effect=lambda *a: _awaitable(None))
-    with patch.object(api._aioredis_client, "pubsub", return_value=pubsub), patch.object(api.time, "time", clock):
+    with patch.object(api._aioredis_client, "pubsub", return_value=pubsub), patch.object(api.time, "time", clock), \
+            patch.object(api._aioredis_client, "lrange", side_effect=lambda *a: _awaitable([])):
         with pytest.raises(StopAsyncIteration):
             await asyncio.wait_for(gen.__anext__(), timeout=3)
 

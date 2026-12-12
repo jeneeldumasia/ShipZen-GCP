@@ -320,11 +320,33 @@ def _read_container_log(pod_name: str, container: str) -> str:
         return ""  # container not started yet, or pod gone
 
 
-def _publish_line(r, deployment_id: str, line: str):
+# Live build output is published line by line, and the last LOG_BUFFER_LINES
+# are also kept in a list, so a page opened halfway through a build shows what
+# came before. Each line is {"n": sequence number, "line": text}: the API sends
+# the kept lines first, then skips published ones it has already sent.
+LOG_BUFFER_LINES = 2000
+LOG_BUFFER_SECONDS = 2 * 3600
+
+
+def _publish_lines(r, deployment_id: str, lines: list) -> None:
+    if not lines:
+        return
     # Build output can echo credentials (a tenant's script printing a token, a
     # URL with basic auth): live lines are redacted like stored errors are.
     try:
-        r.publish(f"shipzen:logs:{deployment_id}", redact(line))
+        seq_key = f"shipzen:logseq:{deployment_id}"
+        buffer_key = f"shipzen:logbuf:{deployment_id}"
+        last = r.incrby(seq_key, len(lines))
+        entries = [json.dumps({"n": last - len(lines) + i + 1, "line": redact(line)})
+                   for i, line in enumerate(lines)]
+        pipe = r.pipeline(transaction=False)
+        pipe.rpush(buffer_key, *entries)
+        pipe.ltrim(buffer_key, -LOG_BUFFER_LINES, -1)
+        pipe.expire(buffer_key, LOG_BUFFER_SECONDS)
+        pipe.expire(seq_key, LOG_BUFFER_SECONDS)
+        for entry in entries:
+            pipe.publish(f"shipzen:logs:{deployment_id}", entry)
+        pipe.execute()
     except Exception:
         pass
 
@@ -380,10 +402,8 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
             for c in containers:
                 raw_log = _read_container_log(pod_name, c)
                 if raw_log and len(raw_log) > sent[c]:
-                    if sent[c] == 0 and len(containers) > 1:
-                        _publish_line(r, deployment_id, f"── {c} ──")
-                    for line in raw_log[sent[c]:].splitlines():
-                        _publish_line(r, deployment_id, line)
+                    heading = [f"── {c} ──"] if sent[c] == 0 and len(containers) > 1 else []
+                    _publish_lines(r, deployment_id, heading + raw_log[sent[c]:].splitlines())
                     sent[c] = len(raw_log)
 
             # --- check job terminal state ---
@@ -411,8 +431,7 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
                 if not raw_log:
                     continue
                 if len(raw_log) > sent[c]:
-                    for line in raw_log[sent[c]:].splitlines():
-                        _publish_line(r, deployment_id, line)
+                    _publish_lines(r, deployment_id, raw_log[sent[c]:].splitlines())
                     sent[c] = len(raw_log)
                 parts.append(f"--- {c} ---\n{redact(raw_log)}")
         except Exception as e:

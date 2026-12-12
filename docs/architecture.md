@@ -123,7 +123,7 @@ Not in Postgres:
 | Data | Where |
 |---|---|
 | App environment variables and secrets | Secret Manager, one secret per project (`shipzen-project-<project id>`, JSON). An ExternalSecret in the tenant namespace syncs it into the pods. |
-| Build logs | GCS bucket `shipzen-build-logs-*` (live lines also go over Redis pub/sub to the UI) |
+| Build logs | GCS bucket `shipzen-build-logs-*` (live lines also go over Redis pub/sub to the UI, and the last 2,000 are kept in Redis for 2 hours so a page opened mid-build shows the build so far) |
 | Images | Artifact Registry: `shipzen-platform` for ShipZen itself, `shipzen-builds` for user apps |
 | App runtime logs | Loki, shown on the Grafana "Your app" page |
 | Tenant manifests | `jeneeldumasia/shipzen-tenants`, written by the controller through a GitHub App |
