@@ -41,6 +41,7 @@ EXPECTED_ROUTES = {
     ("DELETE", "/projects/{project_id}/members/{target_user_id}"),
     ("PUT", "/projects/{project_id}/members/{target_user_id}"),
     ("PUT", "/projects/{project_id}/branch"),
+    ("PUT", "/projects/{project_id}/owner"),
     ("POST", "/projects/{project_id}/deployments"), ("GET", "/projects/{project_id}/deployments"),
     ("GET", "/projects/{project_id}/deployments/{deployment_id}"),
     ("POST", "/projects/{project_id}/deployments/{deployment_id}/cancel"),
@@ -352,6 +353,32 @@ def test_owners_change_a_members_role_in_place(env):
     assert env.client.put(f"/projects/{pid}/members/viewer", json={"role": "editor"}).status_code == 200  # no change
     entries = _sql("SELECT details FROM audit_logs WHERE project_id = %s AND action = 'UPDATE_MEMBER_ROLE'", (pid,))
     assert [e[0] for e in entries] == [{"email": "viewer@example.com", "from": "viewer", "role": "editor"}]
+
+
+def test_owners_hand_a_project_to_another_member(env):
+    pid = _make_project(env)
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/owner", json={"user_id": "editor"}).status_code == 403
+
+    env.as_user("owner")
+    assert env.client.put(f"/projects/{pid}/owner", json={"user_id": "owner"}).status_code == 409
+    assert env.client.put(f"/projects/{pid}/owner", json={"user_id": "stranger"}).status_code == 404  # not a member
+    _sql("UPDATE users SET suspended_at = NOW() WHERE id = 'viewer'")
+    assert env.client.put(f"/projects/{pid}/owner", json={"user_id": "viewer"}).status_code == 409
+    _sql("UPDATE users SET suspended_at = NULL WHERE id = 'viewer'")
+
+    r = env.client.put(f"/projects/{pid}/owner", json={"user_id": "viewer"})
+    assert r.status_code == 200 and r.json() == {"owner_id": "viewer", "email": "viewer@example.com"}
+    assert dict(_sql("SELECT user_id, role FROM project_members WHERE project_id = %s", (pid,))) == {
+        "owner": "editor", "editor": "editor", "viewer": "owner"}
+    assert _sql("SELECT owner_id FROM projects WHERE id = %s", (pid,)) == [("viewer",)]
+    assert _sql("SELECT details FROM audit_logs WHERE project_id = %s AND action = 'TRANSFER_OWNERSHIP'",
+                (pid,)) == [({"email": "viewer@example.com", "from_user_id": "owner"},)]
+
+    # The previous owner is now an editor: no more member management.
+    assert env.client.get(f"/projects/{pid}/members").status_code == 403
+    env.as_user("viewer")
+    assert env.client.get(f"/projects/{pid}/members").status_code == 200
 
 
 def test_member_removal_rules(env):

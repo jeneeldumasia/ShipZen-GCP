@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Users, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 import { api, ProjectMember } from "@/lib/api";
 
 /** Who can see and change this project. Only owners and admins see this panel. */
@@ -12,6 +13,7 @@ export function Members({ projectId }: { projectId: string }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("viewer");
   const [busy, setBusy] = useState<string | null>(null);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +39,20 @@ export function Members({ projectId }: { projectId: string }) {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't add member");
     } finally {
+      setBusy(null);
+    }
+  }
+
+  async function transfer(userId: string, who: string) {
+    if (!window.confirm(`Make ${who} the owner of this project? You'll stay on as an editor, ` +
+                        "and only the new owner can manage members or give it back.")) return;
+    setBusy(userId);
+    try {
+      await api.projects.transferOwnership(projectId, userId);
+      toast.success(`${who} now owns this project`);
+      router.refresh();  // you're an editor now, so this panel goes away
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't transfer the project");
       setBusy(null);
     }
   }
@@ -90,10 +106,13 @@ export function Members({ projectId }: { projectId: string }) {
                     <span className="text-xs uppercase tracking-wide text-text-secondary">{m.role}</span>
                   ) : (
                     <select value={m.role} disabled={busy === m.user_id}
-                            onChange={(e) => changeRole(m.user_id, e.target.value as "editor" | "viewer")}
+                            onChange={(e) => e.target.value === "owner"
+                              ? transfer(m.user_id, m.email ?? m.user_id)
+                              : changeRole(m.user_id, e.target.value as "editor" | "viewer")}
                             aria-label={`Role for ${m.email ?? m.user_id}`} className="input py-1 text-xs w-28 disabled:opacity-50">
                       <option value="viewer">Viewer</option>
                       <option value="editor">Editor</option>
+                      <option value="owner">Make owner…</option>
                     </select>
                   )}
                   {m.role !== "owner" && (

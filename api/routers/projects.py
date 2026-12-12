@@ -579,12 +579,65 @@ def update_project_member(
                                      "role": body.role})
 
     # The member's cached permissions still carry the old role, so drop them now.
-    evict_user_token_cache(target_user_id)
+    _evict_everywhere(target_user_id)
+    return result
+
+
+def _evict_everywhere(user_id: str) -> None:
+    """Drop a user's cached permissions on this pod and, through Redis, on the others."""
+    evict_user_token_cache(user_id)
     try:
-        _redis_client.publish("shipzen:events:cache_evict", target_user_id)
+        _redis_client.publish("shipzen:events:cache_evict", user_id)
     except Exception as e:
         logger.warning(f"Failed to publish cache_evict event: {e}")
-    return result
+
+
+class TransferOwnershipRequest(BaseModel):
+    user_id: str
+
+
+@router.put("/projects/{project_id}/owner", tags=["Members"])
+@limiter.limit("10/minute")
+def transfer_project_ownership(
+    request: Request,
+    project_id: str,
+    body: TransferOwnershipRequest,
+    project: dict = Depends(verify_project_access),
+    current_user: User = Depends(get_current_user)
+):
+    """Hand the project to another member. The previous owner stays on as an editor."""
+    assert_project_owner(project_id, current_user, "Only the project owner can transfer it")
+    with get_connection() as conn:
+        with conn.cursor(cursor_factory=DictCursor) as cur:
+            cur.execute("SELECT owner_id FROM projects WHERE id = %s AND deleted_at IS NULL FOR UPDATE;",
+                        (project_id,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Project not found")
+            old_owner = row["owner_id"]
+            if body.user_id == old_owner:
+                raise HTTPException(status_code=409, detail="They already own this project")
+            cur.execute("SELECT pm.role, u.email, u.suspended_at FROM project_members pm "
+                        "JOIN users u ON u.id = pm.user_id WHERE pm.project_id = %s AND pm.user_id = %s;",
+                        (project_id, body.user_id))
+            target = cur.fetchone()
+            if not target:
+                raise HTTPException(status_code=404, detail="Add them as a member first, then transfer the project")
+            if target["suspended_at"] is not None:
+                raise HTTPException(status_code=409, detail="That account is suspended")
+            cur.execute("UPDATE project_members SET role = 'editor' WHERE project_id = %s AND role = 'owner';",
+                        (project_id,))
+            cur.execute("UPDATE project_members SET role = 'owner' WHERE project_id = %s AND user_id = %s;",
+                        (project_id, body.user_id))
+            cur.execute("UPDATE projects SET owner_id = %s WHERE id = %s;", (body.user_id, project_id))
+            conn.commit()
+    log_audit_event(project_id=project_id, user_id=current_user.user_id, action="TRANSFER_OWNERSHIP",
+                    resource_type="project", resource_id=project_id,
+                    details={"email": target["email"], "from_user_id": old_owner})
+    for user_id in {old_owner, body.user_id}:
+        if user_id:
+            _evict_everywhere(user_id)
+    return {"owner_id": body.user_id, "email": target["email"]}
 
 
 class AnalyzeRequest(BaseModel):

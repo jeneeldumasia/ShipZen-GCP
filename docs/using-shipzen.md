@@ -96,7 +96,9 @@ is the release-URL shape: a hyphen as the 9th character.
   and change settings; viewers can only look. Add people by the email on their
   ShipZen account (capitals don't matter), switch a member between editor and
   viewer with the menu beside their name, and remove them with the bin icon. A
-  change of role takes effect on their next request.
+  change of role takes effect on their next request. To hand the project to
+  someone else, add them first, then pick **Make owner** in that menu; you stay
+  on as an editor.
 - **Scaling**: project → Scaling. Pick a size (Small, Medium or Large) and the
   minimum and maximum number of instances; with a maximum above the minimum,
   ShipZen adds instances when CPU use is above 70%. The card shows the hourly
