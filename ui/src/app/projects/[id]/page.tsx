@@ -50,6 +50,7 @@ export default async function ProjectPage({ params, searchParams }: {
   let project;
   let deployments: Deployment[] = [];
   let newest: Deployment[] = [];
+  let rollbackTarget: RollbackTarget | null = null;
 
   // Only a missing project is "not found"; an API that is down or restarting
   // goes to the error page (with Try again) instead of a misleading 404.
@@ -57,9 +58,12 @@ export default async function ProjectPage({ params, searchParams }: {
   catch (e) { if (isNotFound(e)) notFound(); throw e; }
 
   try {
-    [deployments, newest] = await Promise.all([
+    [deployments, newest, rollbackTarget] = await Promise.all([
       api.deployments.list(resolvedParams.id, before),
       before ? api.deployments.list(resolvedParams.id) : Promise.resolve([] as Deployment[]),
+      // Roll back shows only when the API has a release to return to (an earlier
+      // production release with a different image), and says which one.
+      canWrite(project.my_role) ? api.projects.rollbackTarget(project.id).catch(() => null) : null,
     ]);
     if (!before) newest = deployments;
   }
@@ -77,10 +81,6 @@ export default async function ProjectPage({ params, searchParams }: {
   // Hide what the API would refuse anyway (viewers can't deploy; only owners delete).
   const writable = canWrite(project.my_role);
   const manager = canManage(project.my_role);
-  // Roll back shows only when the API has a release to return to (an earlier
-  // production release with a different image), and says which one.
-  const rollbackTarget: RollbackTarget | null = writable
-    ? await api.projects.rollbackTarget(project.id).catch(() => null) : null;
   // The app's address, shown up top so it's one click from the project.
   const live = newest.find(d => d.deployment_id === project.live_deployment_id);
   const appUrl = projectAppUrl(project, !!live && shownState(live) === "Running", process.env.NEXT_PUBLIC_APP_DOMAIN);
