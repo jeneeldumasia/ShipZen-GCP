@@ -78,6 +78,10 @@ async def github_webhook(request: Request, project_id: str):
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
+    # Deleting a branch sends a push with no commit; there is nothing to build.
+    if payload.get("deleted"):
+        return JSONResponse(status_code=200, content={"message": "Branch deleted, nothing to deploy"})
+
     # Only deploy if the pushed branch matches the project's configured branch
     ref = payload.get("ref", "")
     if ref != f"refs/heads/{target_branch}":
@@ -165,9 +169,9 @@ async def github_app_webhook(request: Request):
     if event == "pull_request":
         return _handle_pull_request(payload)
 
-    branch = "main"
-    if "ref" in payload:
-        branch = payload["ref"].split("/")[-1]
+    # Deleting a branch sends a push with no commit; there is nothing to build.
+    if payload.get("deleted"):
+        return JSONResponse(status_code=200, content={"message": "Branch deleted, nothing to deploy"})
 
     # payload['repository']['clone_url'] gives https://github.com/owner/repo.git
     # payload['repository']['html_url'] gives https://github.com/owner/repo

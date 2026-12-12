@@ -669,6 +669,23 @@ def test_project_webhook_signature_and_branch(env):
     assert env.client.post(url, content=b"{}", headers=ping).json() == {"message": "event ignored"}
 
 
+def test_deleting_the_tracked_branch_deploys_nothing(env, monkeypatch):
+    pid = _make_project(env)
+    (secret,) = _sql("SELECT webhook_secret FROM projects WHERE id = %s", (pid,))[0]
+    monkeypatch.setenv("GITHUB_APP_WEBHOOK_SECRET", "app-secret")
+    body = json.dumps({"ref": "refs/heads/main", "deleted": True, "after": "0" * 40, "head_commit": None,
+                       "repository": {"id": 1, "clone_url": "https://github.com/o/r.git",
+                                      "html_url": "https://github.com/o/r"}}).encode()
+    r = env.client.post(f"/webhooks/github/{pid}", content=body, headers={
+        "X-GitHub-Event": "push", "x-hub-signature-256": _signed(secret, body)})
+    assert r.status_code == 200 and "deleted" in r.json()["message"]
+    r = env.client.post("/webhooks/github-app", content=body, headers={
+        "X-GitHub-Event": "push", "x-hub-signature-256": _signed("app-secret", body)})
+    assert r.status_code == 200 and "deleted" in r.json()["message"]
+    assert _sql("SELECT count(*) FROM deployments WHERE project_id = %s", (pid,)) == [(0,)]
+    assert _sql("SELECT count(*) FROM pending_pushes WHERE project_id = %s", (pid,)) == [(0,)]
+
+
 # ── Repository access and project binding ────────────────────────────────
 
 def test_project_creation_refuses_a_repo_the_user_cannot_read(env):
