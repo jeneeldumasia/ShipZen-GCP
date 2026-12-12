@@ -19,6 +19,17 @@ on:
   workflow_call:
 
 jobs:
+  tests:
+    # On a push to main, images are built only once the whole Tests workflow
+    # (lint, pytest, UI build, Terraform and manifest checks) passes on that
+    # same commit. Before, a red test run still shipped its images. Runs that
+    # Apply Infrastructure Changes or Destroy and Redeploy start skip this:
+    # they rebuild a commit that already passed on main.
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yaml
+
   check-registry:
     runs-on: ubuntu-latest
     permissions:
@@ -47,8 +58,13 @@ jobs:
           fi
 
   build-and-push:
-    needs: check-registry
-    if: needs.check-registry.outputs.exists == 'true'
+    needs: [tests, check-registry]
+    # always() lets this run when tests was skipped (not a push); it still
+    # stops if tests failed or was cancelled.
+    if: >-
+      always() &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped') &&
+      needs.check-registry.outputs.exists == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
