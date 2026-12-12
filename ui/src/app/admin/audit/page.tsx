@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { Zap, Clock } from "lucide-react";
 import { getBaseUrl, type AuditLog } from "@/lib/api";
 
+export const metadata = { title: "Audit log" };
+
 async function getAuditLogs(token: string): Promise<AuditLog[]> {
   const res = await fetch(`${getBaseUrl()}/admin/audit-logs`, {
     headers: { Authorization: `Bearer ${token}` },

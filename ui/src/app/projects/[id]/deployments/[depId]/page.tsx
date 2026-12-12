@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
-import { api, canWrite, isNotFound, k8sSlug } from "@/lib/api";
+import type { Metadata } from "next";
+import { canWrite, isNotFound, k8sSlug } from "@/lib/api";
+import { getDeployment, getProject } from "@/lib/cached";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
 import { RestartAppButton } from "./RestartAppButton";
@@ -52,13 +54,25 @@ function Pulse({ state, url }: { state: string, url?: string }) {
   );
 }
 
+// The tab shows the state ("Building · my-app"), and it updates with the
+// page's live refresh, so a build can be watched from another tab.
+export async function generateMetadata(props: { params: Promise<{ id: string; depId: string }> }): Promise<Metadata> {
+  const params = await props.params;
+  try {
+    const [deployment, project] = await Promise.all([getDeployment(params.id, params.depId), getProject(params.id)]);
+    return { title: `${deployment.state} · ${project.name}` };
+  } catch {
+    return { title: "Deployment" };
+  }
+}
+
 export default async function DeploymentPage(props: { params: Promise<{ id: string; depId: string }> }) {
   const params = await props.params;
   let deployment;
   let project;
   try { 
-    deployment = await api.deployments.get(params.id, params.depId); 
-    project = await api.projects.get(params.id);
+    deployment = await getDeployment(params.id, params.depId);
+    project = await getProject(params.id);
   }
   catch (e) { if (isNotFound(e)) notFound(); throw e; }
 

@@ -6,6 +6,8 @@ import { SessionCost } from "./SessionCost";
 import Link from "next/link";
 import { api } from "@/lib/api";
 
+export const metadata = { title: "Admin" };
+
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {

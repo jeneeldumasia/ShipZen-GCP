@@ -4,6 +4,8 @@ import { FolderGit2 } from "lucide-react";
 import Link from "next/link";
 import { getBaseUrl, type Project } from "@/lib/api";
 
+export const metadata = { title: "All projects" };
+
 async function getGlobalProjects(token: string): Promise<Project[]> {
   const res = await fetch(`${getBaseUrl()}/projects`, {
     headers: { Authorization: `Bearer ${token}` },
