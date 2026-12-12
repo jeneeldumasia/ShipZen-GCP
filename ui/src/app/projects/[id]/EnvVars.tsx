@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Lock, Plus, Trash2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -29,11 +29,7 @@ export function EnvVars({ projectId }: { projectId: string }) {
     }
   }
 
-  useEffect(() => {
-    loadKeys();
-  }, [projectId]);
-
-  async function loadKeys() {
+  const loadKeys = useCallback(async () => {
     try {
       const res = await api.env.list(projectId);
       setKeys(res.keys || []);
@@ -42,7 +38,11 @@ export function EnvVars({ projectId }: { projectId: string }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [projectId]);
+
+  useEffect(() => {
+    loadKeys();
+  }, [loadKeys]);
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();

@@ -43,7 +43,7 @@ const API_BASE = process.env.KUBERNETES_SERVICE_HOST
   : (process.env.API_URL ?? "http://localhost:8000")
 
 // Exchange the refresh token for a new access token (GitHub rotates both).
-// On failure the session is marked with an error; middleware then sends the
+// On failure the session is marked with an error; the proxy (src/proxy.ts) then sends the
 // user back to the sign-in page instead of leaving them on a broken dashboard.
 async function refreshGitHubToken(token: Token): Promise<Token> {
   if (!token.refreshToken || !githubClientId || !githubClientSecret) {

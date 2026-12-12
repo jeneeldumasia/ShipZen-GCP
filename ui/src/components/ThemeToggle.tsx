@@ -4,12 +4,13 @@ import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
+const subscribeNever = () => () => {};
+
 export function ThemeToggle() {
   const { setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-
-  // Avoid hydration mismatch
-  React.useEffect(() => setMounted(true), []);
+  // False during server rendering and hydration, true after: avoids a
+  // hydration mismatch, since the theme is only known in the browser.
+  const mounted = React.useSyncExternalStore(subscribeNever, () => true, () => false);
   
   if (!mounted) {
     return <div className="h-10 w-[72px] rounded-full bg-canvas-card animate-pulse" />;
