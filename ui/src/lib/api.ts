@@ -323,8 +323,10 @@ export interface AuditLog {
   timestamp: string;
   // The email of user_id, when it is a user and the caller may see it.
   user_email?: string | null;
-  // GET /audit (every project you can see): which project it happened in.
-  project_name?: string;
+  // GET /audit and /admin/audit-logs: which project it happened in.
+  project_name?: string | null;
+  // GET /admin/audit-logs: the user a role or suspension change was about.
+  target_email?: string | null;
 }
 
 /** Who did it, as a person reads it: automated actors by what they are. */
@@ -334,7 +336,12 @@ export function auditActor(e: Pick<AuditLog, "user_id" | "user_email">, myUserId
   return e.user_email || "A teammate";
 }
 
-/** One project audit entry as a short sentence (without the actor). */
+function invitee(d: Record<string, unknown>): string {
+  if (typeof d.email === "string" && d.email) return d.email;
+  return typeof d.github_login === "string" && d.github_login ? `@${d.github_login}` : "";
+}
+
+/** One audit entry as a short sentence (without the actor). */
 export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
   const d = e.details ?? {};
   const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : "");
@@ -357,6 +364,17 @@ export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
     case "SET_SCALING": return "changed the size and instances";
     case "ADD_MEMBER": return `added ${str("email") || "a member"}${str("role") ? ` as ${str("role")}` : ""}`;
     case "REMOVE_MEMBER": return `removed ${str("email") || "a member"}`;
+    // Platform changes (admin audit log)
+    case "CREATE_INVITATION": return `invited ${invitee(d) || "someone"}${str("role") ? ` as ${str("role")}` : ""}`;
+    case "REVOKE_INVITATION": return `revoked the invitation for ${invitee(d) || "someone"}`;
+    case "UPDATE_ROLE": return str("new_role") ? `changed a user's role to ${str("new_role")}` : "changed a user's role";
+    case "SUSPEND_USER": return "suspended a user";
+    case "UNSUSPEND_USER": return "lifted a user's suspension";
+    case "PAUSE_DEPLOYS": return "paused all deploys";
+    case "RESUME_DEPLOYS": return "resumed deploys";
+    case "SET_ANNOUNCEMENT": return "posted an announcement";
+    case "CLEAR_ANNOUNCEMENT": return "cleared the announcement";
+    case "SYSTEM_RESTART": return "restarted the platform services";
     default: return e.action.toLowerCase().replace(/_/g, " ");
   }
 }
