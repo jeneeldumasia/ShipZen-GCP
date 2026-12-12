@@ -1,12 +1,8 @@
 import json
 import logging
 from database import get_connection
-from psycopg2.extras import DictCursor
 
 logger = logging.getLogger(__name__)
-
-# Hard cap on audit log query size to prevent runaway queries
-MAX_AUDIT_LIMIT = 500
 
 
 def log_audit_event(
@@ -46,31 +42,3 @@ def log_audit_event(
         # Log and swallow — never let audit logging break the caller
         logger.error(
             f"Failed to write audit event ({action} / {resource_id}): {e}")
-
-
-def get_audit_logs(project_id: str = None, user_id: str = None, limit: int = 50):
-    """
-    Queries the append-only audit log by project or user.
-
-    The limit is capped at MAX_AUDIT_LIMIT (500) to prevent a caller
-    passing limit=1000000 from issuing a runaway query.
-    """
-    limit = min(int(limit), MAX_AUDIT_LIMIT)
-
-    query = "SELECT * FROM audit_logs WHERE 1=1"
-    params = []
-
-    if project_id:
-        query += " AND project_id = %s"
-        params.append(project_id)
-    if user_id:
-        query += " AND user_id = %s"
-        params.append(user_id)
-
-    query += " ORDER BY timestamp DESC LIMIT %s;"
-    params.append(limit)
-
-    with get_connection() as conn:
-        with conn.cursor(cursor_factory=DictCursor) as cur:
-            cur.execute(query, tuple(params))
-            return [dict(row) for row in cur.fetchall()]
