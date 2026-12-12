@@ -135,6 +135,11 @@ relay keeps Grafana's plain words. (Until 2026-11 this went to WhatsApp through
 CallMeBot, a free third-party service that stopped accepting new users.)
 **Cost.** One more bot token to keep secret. If Telegram is down, Alertmanager
 retries.
+**Update (2026-12).** The relay can also email each alert through Resend (the
+account deploy emails already use), turned on by an `ALERT_EMAIL` repository
+secret, so a Telegram outage no longer means silence. It reports success when
+either channel got the message, so a retry never repeats an alert on the
+channel that worked. Both still depend on the relay.
 
 ## 15. Every change is checked before it merges, and versions are pinned
 **Decision.** Pull requests run Python lint and tests, UI lint, type check, unit
