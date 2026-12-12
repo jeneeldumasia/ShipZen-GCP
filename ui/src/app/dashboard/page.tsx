@@ -1,10 +1,7 @@
 import Link from "next/link";
-import { Plus, FolderGit2, CheckCircle2, Clock, AlertTriangle } from "lucide-react";
+import { Plus } from "lucide-react";
 import { api, Project } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
-import { MetricCard } from "@/components/MetricCard";
-import { EmptyState } from "@/components/EmptyState";
-import { PageHeader } from "@/components/PageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard" };

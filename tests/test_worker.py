@@ -5,7 +5,6 @@ WORKER_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "work
 if WORKER_DIR not in sys.path:
     sys.path.insert(0, WORKER_DIR)
 
-import pytest
 from unittest.mock import patch, MagicMock
 
 # --- Worker State Machine Tests ---

@@ -136,7 +136,8 @@ def test_analyze_accepts_build_context(tmp_path):
     if analyzer is None:
         import importlib.util
         spec = importlib.util.spec_from_file_location("analyzer_t", ROOT / "api" / "analyzer.py")
-        analyzer = importlib.util.module_from_spec(spec); spec.loader.exec_module(analyzer)
+        analyzer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(analyzer)
     cfg = analyzer.ShipzenConfig(buildContext="apps/web/", port=3000)
     assert cfg.buildContext == "apps/web"
     with pytest.raises(Exception):

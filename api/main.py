@@ -36,6 +36,7 @@ logger = logging.getLogger('api')
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+
     def _bootstrap_secrets():
         try:
             with get_connection() as conn:

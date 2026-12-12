@@ -88,7 +88,7 @@ export function Scaling({ projectId, initial }: {
           {max > min
             ? `Runs ${min}–${max} instances, adding more when CPU use is above 70%.`
             : `Runs ${min} instance${min > 1 ? "s" : ""}.`}{" "}
-          About ${perHour(min).toFixed(3)}{max > min ? `–$${perHour(max).toFixed(3)}` : ""} per hour while the platform is up (nothing while it's torn down).
+          About ${perHour(min).toFixed(3)}{max > min ? `–$${perHour(max).toFixed(3)}` : ""} per hour while the platform is up (nothing while it&apos;s torn down).
         </p>
 
         <div className="flex justify-end">

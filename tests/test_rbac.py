@@ -1,5 +1,4 @@
 import pytest
-from unittest.mock import patch, MagicMock
 from fastapi import HTTPException
 import psycopg2
 import os

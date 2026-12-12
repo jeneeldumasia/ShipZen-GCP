@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
-import { api, Build, canWrite, k8sSlug } from "@/lib/api";
+import { api, canWrite, k8sSlug } from "@/lib/api";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
 import { RestartAppButton } from "./RestartAppButton";
@@ -100,7 +100,7 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
         <p className="text-xs font-mono text-text-secondary uppercase tracking-widest mt-2">{shortId} • PORT {deployment.port}</p>
       </div>
 
-      <ProgressBar state={deployment.state as any} />
+      <ProgressBar state={deployment.state} />
 
       {/* The Pulse */}
       {deployment.state === "Running" && <Pulse state={deployment.state} url={appUrl} />}

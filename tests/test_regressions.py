@@ -85,14 +85,16 @@ def test_github_allowlist_rejects_unlisted_users():
     client = MagicMock()
     client.get = MagicMock(side_effect=[resp_user, resp_mail])
     from fastapi.security import HTTPAuthorizationCredentials
-    import sys, types
+    import sys
+    import types
     no_invites = types.ModuleType("database")
     no_invites.find_access_invitation = lambda *a: None
     with patch.dict(auth, {"_http_client": client, "GITHUB_ENABLED": True,
                            "ALLOWED_GITHUB_USERS": {"jeneeldumasia"}}), \
          patch.dict(sys.modules, {"database": no_invites}):
         async def call():
-            fut = asyncio.Future(); fut.set_result(None)
+            fut = asyncio.Future()
+            fut.set_result(None)
             client.get.side_effect = [_awaitable(resp_user), _awaitable(resp_mail)]
             return await auth["get_current_user"](HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok-x"))
         with pytest.raises(Exception) as e:
@@ -132,9 +134,11 @@ async def test_sse_log_stream_honours_its_deadline():
 
 @pytest.fixture
 def db():
-    import os, psycopg2
+    import os
+    import psycopg2
     from psycopg2.extras import DictCursor
-    conn = psycopg2.connect(os.environ["DATABASE_URL"]); conn.autocommit = True
+    conn = psycopg2.connect(os.environ["DATABASE_URL"])
+    conn.autocommit = True
     cur = conn.cursor(cursor_factory=DictCursor)
     cur.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
     from _component import apply_migrations
@@ -168,7 +172,8 @@ def test_rollback_goes_to_the_previous_release(db):
         db.execute("UPDATE deployments SET replicas = 0 WHERE project_id='p1' AND deployment_id != %s "
                    "AND state='Running' AND replicas > 0", (dep_id,))
         time.sleep(0.02)
-    release("v1", "app:v1"); release("v2", "app:v2")
+    release("v1", "app:v1")
+    release("v2", "app:v2")
     r = _client_as("owner").post("/projects/p1/rollback")
     api.app.dependency_overrides.clear()
     db.execute("SELECT image_uri, replicas FROM deployments WHERE deployment_id=%s", (r.json()["deployment_id"],))
@@ -189,7 +194,8 @@ def test_first_user_is_not_automatically_admin(db, monkeypatch):
 
 def test_worker_releases_slot_on_rollback_messages():
     """Early returns skipped the semaphore release; 20 rollbacks froze the worker."""
-    sm = MagicMock(); sm.get_deployment.return_value = {"state": "Queued", "project_id": "p1"}
+    sm = MagicMock()
+    sm.get_deployment.return_value = {"state": "Queued", "project_id": "p1"}
     start = worker._semaphore._value
     for i in range(25):
         worker._semaphore.acquire()
@@ -229,7 +235,8 @@ def test_superseded_release_is_not_marked_crashlooping():
                   status=NS(ready_replicas=ready, conditions=[]))
     deps = {"ns": {"old": k8s("i:1", 0, 0), "new": k8s("i:2", 1, 1)}}
     names = {"ns": {"old-svc", "new-svc"}}, {"ns": {"old-route", "new-route"}}, {"ns": {"old-secrets", "new-secrets"}}
-    cur = MagicMock(); cur.fetchall.return_value = rows
+    cur = MagicMock()
+    cur.fetchall.return_value = rows
     for _ in range(3):
         controller.reconcile_deployments(MagicMock(), cur, NS(id="p1", namespace="ns", name="d"), deps, *names)
     failed = [c.args[1] for c in cur.execute.call_args_list if "last_error" in c.args[0] and c.args[1][0] == "Failed"]
@@ -286,7 +293,8 @@ def test_grafana_dashboards_are_generated_from_source():
     """infra/system/grafana-dashboards.yaml must be the output of observability/dashboards.py."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("dashboards", ROOT / "observability/dashboards.py")
-    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
     assert (ROOT / "infra/system/grafana-dashboards.yaml").read_text() == mod.render(), \
         "run: python observability/dashboards.py"
 
@@ -294,7 +302,8 @@ def test_grafana_dashboards_are_generated_from_source():
 def test_every_shipzen_alert_has_plain_language_text():
     import importlib.util
     spec = importlib.util.spec_from_file_location("dashboards", ROOT / "observability/dashboards.py")
-    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
     rules = yaml.safe_load((ROOT / "infra/system/shipzen-alerts.yaml").read_text())
     names = {r["alert"] for g in rules["spec"]["groups"] for r in g["rules"]}
     assert names <= set(mod.PROBLEM_TEXT), f"add to PROBLEM_TEXT: {names - set(mod.PROBLEM_TEXT)}"
@@ -305,7 +314,8 @@ def test_github_errors_are_not_all_reported_as_invalid_token(gh_status, remainin
     """Any non-200 from GitHub used to become 401 'Invalid GitHub token'."""
     auth = api.get_current_user.__globals__
     resp = MagicMock(status_code=gh_status, text="x", headers={"X-RateLimit-Remaining": remaining} if remaining else {})
-    client = MagicMock(); client.get = MagicMock(side_effect=lambda *a, **k: _awaitable(resp))
+    client = MagicMock()
+    client.get = MagicMock(side_effect=lambda *a, **k: _awaitable(resp))
     from fastapi.security import HTTPAuthorizationCredentials
     with patch.dict(auth, {"_http_client": client, "GITHUB_ENABLED": True, "ALLOWED_GITHUB_USERS": set()}):
         with pytest.raises(Exception) as e:

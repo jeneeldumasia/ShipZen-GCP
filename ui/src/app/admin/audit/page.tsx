@@ -1,9 +1,9 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { Zap, Clock } from "lucide-react";
-import { getBaseUrl } from "@/lib/api";
+import { getBaseUrl, type AuditLog } from "@/lib/api";
 
-async function getAuditLogs(token: string) {
+async function getAuditLogs(token: string): Promise<AuditLog[]> {
   const res = await fetch(`${getBaseUrl()}/admin/audit-logs`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store"
@@ -42,7 +42,7 @@ export default async function AdminAuditPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-canvas-border">
-            {logs.map((log: any) => (
+            {logs.map((log) => (
               <tr key={log.id} className="hover:bg-canvas-border/50 transition-colors">
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center gap-2 text-xs">

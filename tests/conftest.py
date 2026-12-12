@@ -9,7 +9,6 @@ Responsibilities
    marks on every test function.
 """
 import os
-import sys
 
 # ---------------------------------------------------------------------------
 # Guard: set DATABASE_URL *before* any app module import can happen.
@@ -78,7 +77,6 @@ def postgres_container():
     from _docker import is_docker_running
     if not is_docker_running():
         pytest.skip("Docker daemon is not running")
-    import psycopg2
     from testcontainers.postgres import PostgresContainer
     with PostgresContainer("mirror.gcr.io/library/postgres:15-alpine", dbname="shipzen") as postgres:
         os.environ["DATABASE_URL"] = postgres.get_connection_url().replace("+psycopg2", "")

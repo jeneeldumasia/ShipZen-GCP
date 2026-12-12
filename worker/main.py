@@ -14,7 +14,7 @@ import base64
 import signal
 import yaml
 from concurrent.futures import ThreadPoolExecutor
-from kubernetes import client, config as k8s_config, watch
+from kubernetes import client, config as k8s_config
 from kubernetes.client.rest import ApiException
 
 from config import config
@@ -23,7 +23,6 @@ from state_machine import StateMachine, DeploymentState
 from builder import DockerfileBuilder, NixpacksBuilder
 from failure_rules import classify, readable_error
 from metrics import (
-    start_metrics_server,
     shipzen_build_duration_seconds,
     shipzen_queue_latency_seconds,
     shipzen_retry_total,
@@ -494,7 +493,6 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
                 job_name, "shipzen-build", propagation_policy="Background")
         except Exception:
             pass
-        pass
 
 
 def process_message(queue: QueueClient, state_machine: StateMachine, message_id: str, data: dict):
@@ -649,7 +647,6 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
             raise Exception("No suitable builder found")
         # GCP GAR creates packages on push automatically, so no repo creation needed here.
         
-
         trace_id = data.get("trace_id", deployment_id)
         overrides["trace_id"] = trace_id
 
