@@ -105,7 +105,7 @@ is the release-URL shape: a hyphen as the 9th character.
 | Restart after changing env vars | **Restart** |
 | Stop a build | **Cancel** |
 | Read a finished build's output | **View build log** on the deployment page (copy or download it from the panel's top bar) |
-| See who deployed, rolled back or changed a variable | **Activity** on the project page |
+| See who deployed, rolled back or changed a variable | **Activity** on the project page, or **Recent activity** on the dashboard for all your projects |
 | See logs, traffic, errors, crashes | **Logs and charts in Grafana** on the project page (Grafana's **ShipZen — Your app** dashboard, with your project picked) |
 
 Keyboard shortcuts (when no text field has focus): **Ctrl/⌘ K** opens the command

@@ -1705,3 +1705,14 @@ def test_the_activity_across_projects_hides_member_emails_from_non_owners(env):
 
     env.as_user("admin")
     assert env.client.get("/audit").json()[0]["details"]["email"] == "stranger@example.com"
+
+
+def test_the_activity_across_projects_names_people_like_the_project_activity(env):
+    pid = _make_project(env)
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "A", "value": "x"}).status_code == 200
+    who = {e["action"]: e["user_email"] for e in env.client.get("/audit").json()}
+    assert who == {"UPDATE_ENV": "editor@example.com", "CREATE": None}  # their own, not the owner's
+    env.as_user("owner")
+    who = {e["action"]: e["user_email"] for e in env.client.get("/audit").json()}
+    assert who == {"UPDATE_ENV": "editor@example.com", "CREATE": "owner@example.com"}

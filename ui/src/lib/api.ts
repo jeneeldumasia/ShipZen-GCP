@@ -321,8 +321,10 @@ export interface AuditLog {
   resource_id: string;
   details: Record<string, unknown>;
   timestamp: string;
-  // GET /projects/{id}/audit: the email of user_id, when it is a user.
+  // The email of user_id, when it is a user and the caller may see it.
   user_email?: string | null;
+  // GET /audit (every project you can see): which project it happened in.
+  project_name?: string;
 }
 
 /** Who did it, as a person reads it: automated actors by what they are. */
@@ -513,8 +515,9 @@ export const api = {
   audit: {
     list: (projectId: string, limit = 50) =>
       request<AuditLog[]>(`/projects/${projectId}/audit?limit=${limit}`),
-    listGlobal: () =>
-      request<AuditLog[]>("/audit"),
+    /** Newest entries from every project you can see. */
+    listGlobal: (limit = 20) =>
+      request<AuditLog[]>(`/audit?limit=${limit}`),
   },
 
   env: {
