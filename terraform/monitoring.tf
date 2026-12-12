@@ -170,10 +170,12 @@ resource "helm_release" "kube_prometheus_stack" {
     value = "Other"
   }
 
-  # Open the plain-language overview when someone signs in.
+  # Open the plain-language overview when someone signs in. The sidecar writes to
+  # /tmp/dashboards/<defaultFolderName>/<grafana_folder>, so the file sits under Other/.
+  # A wrong path here makes Grafana's home page fail with "Dashboard not found".
   set {
     name  = "grafana.grafana\\.ini.dashboards.default_home_dashboard_path"
-    value = "/tmp/dashboards/ShipZen/shipzen-overview.json"
+    value = "/tmp/dashboards/Other/ShipZen/shipzen-overview.json"
   }
 
   # Enable nodeExporter. Exception added via Kyverno PolicyException.

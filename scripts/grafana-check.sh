@@ -38,6 +38,10 @@ for u in $UIDS; do
   res+="$u: HTTP $code $title"$'\n'
   [ "$code" = 200 ] || fail=1
 done
+out=$(get /api/dashboards/home); code=$(tail -n1 <<<"$out")
+home=$(sed '$d' <<<"$out" | jq -r '.dashboard.uid // .redirectUri // .message // ""' 2>/dev/null)
+res+="home: HTTP $code $home"$'\n'
+[ "$code" = 200 ] || fail=1
 note "Dashboards the UI links to" "$res"
 
 note "Dashboard ConfigMaps (label grafana_dashboard)" "$(kubectl get cm -A -l grafana_dashboard -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,FOLDER:.metadata.annotations.grafana_folder 2>&1)"
