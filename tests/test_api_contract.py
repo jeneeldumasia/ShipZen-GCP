@@ -1480,3 +1480,11 @@ def test_builds_are_listed_and_their_stored_log_is_served(live):
 
     live.env.as_user("stranger")
     assert live.env.client.get(f"{base}/b-1aaaaaaa/logs").status_code in (403, 404)
+
+
+def test_build_records_go_when_their_stored_log_has_expired(live):
+    _sql("INSERT INTO builds (build_id, deployment_id, gcs_log_uri, status, started_at) VALUES "
+         "('b-old', 'd-live', 'gs://bucket/old.log', 'Failed', NOW() - INTERVAL '31 days'), "
+         "('b-new', 'd-live', 'gs://bucket/new.log', 'Success', NOW() - INTERVAL '29 days')")
+    assert api._forget_expired_build_logs_once() == 1
+    assert _sql("SELECT build_id FROM builds") == [("b-new",)]

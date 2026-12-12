@@ -143,34 +143,6 @@ def get_or_create_user(user_id: str, email: str = None, login: str = None) -> di
             raise
 
 
-def enforce_retention_policy():
-    """
-    Retention Policy: delete failed builds older than 30 days,
-    successful builds older than 90 days.
-
-    Uses an explicit transaction with commit/rollback, so a failure leaves
-    no half-applied cleanup.
-    """
-    logger.info("Running retention policy cleanup...")
-    conn = get_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute("""
-                DELETE FROM builds
-                WHERE (status = 'Failed'  AND completed_at < NOW() - INTERVAL '30 days')
-                   OR (status = 'Success' AND completed_at < NOW() - INTERVAL '90 days');
-            """)
-            deleted = cur.rowcount
-        conn.commit()
-        logger.info(f"Retention policy applied. Deleted {deleted} old builds.")
-    except Exception as e:
-        conn.rollback()
-        logger.error(f"Retention policy failed, rolled back: {e}")
-        raise
-    finally:
-        conn.close()
-
-
 def init_db():
     """Bring the schema up to date (api/migrations/, see migrate.py).
 

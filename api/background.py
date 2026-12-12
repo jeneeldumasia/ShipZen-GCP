@@ -1,6 +1,7 @@
 """Loops the API runs for its whole lifetime (started in main.lifespan)."""
 import asyncio
 import logging
+import os
 
 from psycopg2.extras import DictCursor
 
@@ -84,3 +85,31 @@ async def cache_eviction_listener():
                 await pubsub.aclose()
             except Exception:
                 pass
+
+
+# The build-logs bucket deletes objects after this many days (lifecycle rule in
+# terraform/main.tf). Build rows older than that point at nothing, so they go
+# too, and the UI only offers logs it can still show.
+BUILD_LOG_DAYS = int(os.getenv("BUILD_LOG_DAYS", "30"))
+
+
+def _forget_expired_build_logs_once() -> int:
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM builds WHERE started_at < NOW() - make_interval(days => %s);",
+                        (BUILD_LOG_DAYS,))
+            deleted = cur.rowcount
+        conn.commit()
+    return deleted
+
+
+async def build_log_retention():
+    """Once an hour, drop build records whose stored log has expired."""
+    while True:
+        try:
+            deleted = await asyncio.to_thread(_forget_expired_build_logs_once)
+            if deleted:
+                logger.info(f"Removed {deleted} build record(s) older than {BUILD_LOG_DAYS} days.")
+        except Exception as e:
+            logger.error(f"Build log retention error: {e}")
+        await asyncio.sleep(3600)
