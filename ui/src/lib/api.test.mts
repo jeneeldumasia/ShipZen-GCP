@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { ApiError, canManage, canWrite, isNotFound, k8sSlug, needsAttention, projectHeadline } from "./api.ts";
+import {
+  ApiError, auditActor, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
+} from "./api.ts";
 
 const fixture = JSON.parse(
   readFileSync(new URL("../../../tests/fixtures/slug-cases.json", import.meta.url), "utf8"),
@@ -54,4 +56,20 @@ test("a project whose newest deploy failed needs attention though it is Ready", 
   assert.equal(needsAttention({ status: "Provisioning", latest_deployment_state: null }), true);
   assert.equal(needsAttention({ status: "Ready", latest_deployment_state: "Running" }), false);
   assert.equal(needsAttention({ status: "Ready" }), false);
+});
+
+test("activity entries read as sentences", () => {
+  assert.equal(describeAudit({ action: "DEPLOY", details: { branch: "main" } }), "deployed main");
+  assert.equal(describeAudit({ action: "WEBHOOK_DEPLOY", details: { branch: "dev" } }), "deployed a push to dev");
+  assert.equal(describeAudit({ action: "PREVIEW_DEPLOY", details: { pr_number: 12 } }), "started a preview for pull request #12");
+  assert.equal(describeAudit({ action: "UPDATE_SECRET", details: { key: "DB_URL" } }), "set the secret DB_URL");
+  assert.equal(describeAudit({ action: "SET_SUBDOMAIN", details: { subdomain: null } }), "removed the custom name");
+  assert.equal(describeAudit({ action: "SOMETHING_NEW", details: {} }), "something new");
+});
+
+test("activity names people by email and GitHub's actions as GitHub", () => {
+  assert.equal(auditActor({ user_id: "u1", user_email: "a@example.com" }), "a@example.com");
+  assert.equal(auditActor({ user_id: "webhook", user_email: null }), "GitHub");
+  assert.equal(auditActor({ user_id: "github-app" }), "GitHub");
+  assert.equal(auditActor({ user_id: "gone", user_email: null }), "Someone");
 });

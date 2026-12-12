@@ -17,6 +17,8 @@ import { ProjectShortcuts } from "./ProjectShortcuts";
 import { ProjectProvisioningStatus } from "./ProjectProvisioningStatus";
 import { RollbackButton } from "./RollbackButton";
 import { Members } from "./Members";
+import { Activity } from "./Activity";
+import { Suspense } from "react";
 
 function describeTrigger(t: string): string {
   if (t === "push") return "push";
@@ -240,6 +242,9 @@ export default async function ProjectPage({ params, searchParams }: {
       }} />
       <EnvVars projectId={project.id} />
       {manager && <Members projectId={project.id} />}
+      <Suspense fallback={null}>
+        <Activity projectId={project.id} />
+      </Suspense>
       <Webhooks />
       <ProjectShortcuts projectId={project.id} />
     </div>

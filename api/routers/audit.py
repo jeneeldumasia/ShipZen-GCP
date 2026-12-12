@@ -24,16 +24,18 @@ def get_audit_logs(
     limit: int = Query(default=50, ge=1, le=500),
     project: dict = Depends(verify_project_access),
 ):
-    """List audit log entries for a project."""
+    """List audit log entries for a project, newest first, with who made each (email)."""
 
     try:
         with get_connection() as conn:
             with conn.cursor(cursor_factory=DictCursor) as cur:
                 cur.execute(
                     """
-                    SELECT * FROM audit_logs
-                    WHERE project_id = %s
-                    ORDER BY timestamp DESC
+                    SELECT a.*, u.email AS user_email
+                    FROM audit_logs a
+                    LEFT JOIN users u ON u.id = a.user_id
+                    WHERE a.project_id = %s
+                    ORDER BY a.timestamp DESC, a.id DESC
                     LIMIT %s;
                     """,
                     (project_id, limit),

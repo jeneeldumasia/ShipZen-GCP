@@ -233,6 +233,39 @@ export interface AuditLog {
   resource_id: string;
   details: Record<string, unknown>;
   timestamp: string;
+  // GET /projects/{id}/audit: the email of user_id, when it is a user.
+  user_email?: string | null;
+}
+
+/** Who did it, as a person reads it: automated actors by what they are. */
+export function auditActor(e: Pick<AuditLog, "user_id" | "user_email">): string {
+  if (e.user_id === "webhook" || e.user_id === "github-app") return "GitHub";
+  return e.user_email || "Someone";
+}
+
+/** One project audit entry as a short sentence (without the actor). */
+export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
+  const d = e.details ?? {};
+  const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : "");
+  switch (e.action) {
+    case "CREATE": return "created the project";
+    case "DELETE": return "deleted the project";
+    case "DEPLOY": return str("branch") ? `deployed ${str("branch")}` : "started a deployment";
+    case "WEBHOOK_DEPLOY": return str("branch") ? `deployed a push to ${str("branch")}` : "deployed a push";
+    case "PREVIEW_DEPLOY":
+      return typeof d.pr_number === "number" ? `started a preview for pull request #${d.pr_number}` : "started a preview";
+    case "CANCEL_DEPLOY": return "cancelled a deployment";
+    case "ROLLBACK": return "rolled back to an earlier release";
+    case "RESTART": return "restarted the app";
+    case "UPDATE_ENV": return `set the variable ${str("key")}`.trimEnd();
+    case "DELETE_ENV": return `removed the variable ${str("key")}`.trimEnd();
+    case "UPDATE_SECRET": return `set the secret ${str("key")}`.trimEnd();
+    case "DELETE_SECRET": return `removed the secret ${str("key")}`.trimEnd();
+    case "APPLY_ENV": return "redeployed to apply variables";
+    case "SET_SUBDOMAIN": return str("subdomain") ? `set the custom name ${str("subdomain")}` : "removed the custom name";
+    case "SET_SCALING": return "changed the size and instances";
+    default: return e.action.toLowerCase().replace(/_/g, " ");
+  }
 }
 
 /** A row of GET /admin/users. */
@@ -383,8 +416,8 @@ export const api = {
   },
 
   audit: {
-    list: (projectId: string) =>
-      request<AuditLog[]>(`/projects/${projectId}/audit`),
+    list: (projectId: string, limit = 50) =>
+      request<AuditLog[]>(`/projects/${projectId}/audit?limit=${limit}`),
     listGlobal: () =>
       request<AuditLog[]>("/audit"),
   },
