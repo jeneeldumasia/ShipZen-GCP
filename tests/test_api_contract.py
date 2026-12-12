@@ -66,7 +66,7 @@ EXPECTED_ROUTES = {
     ("GET", "/users/me"), ("POST", "/ws-tickets"),
     ("GET", "/admin/users"), ("PUT", "/admin/users/{user_id}/role"),
     ("GET", "/admin/audit-logs"), ("GET", "/admin/deployments"),
-    ("POST", "/admin/system/restart"), ("GET", "/admin/metrics"),
+    ("POST", "/admin/system/restart"), ("GET", "/admin/metrics"), ("GET", "/admin/summary"),
     ("GET", "/platform/status"), ("PUT", "/admin/platform/announcement"),
     ("PUT", "/admin/platform/deploy-freeze"), ("PUT", "/admin/users/{user_id}/suspension"),
     ("GET", "/admin/cost"),
