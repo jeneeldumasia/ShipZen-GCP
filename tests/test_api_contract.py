@@ -1606,3 +1606,22 @@ def test_rollback_target_skips_releases_with_the_live_image(env):
     # A redeploy of the same image is no rollback target, so the button should not show.
     assert env.client.get(f"/projects/{pid}/rollback").status_code == 404
     assert env.client.post(f"/projects/{pid}/rollback").status_code == 409
+
+
+def test_the_activity_across_projects_hides_member_emails_from_non_owners(env):
+    """/audit follows the project activity's rule: only the owner sees who was added."""
+    pid = _make_project(env)
+    env.as_user("owner")
+    assert env.client.post(f"/projects/{pid}/members", json={"email": "stranger@example.com", "role": "viewer"}).status_code == 201
+    mine = env.client.get("/audit").json()
+    assert mine[0]["action"] == "ADD_MEMBER"
+    assert mine[0]["details"] == {"email": "stranger@example.com", "role": "viewer"}
+    assert "project_owner_id" not in mine[0]
+
+    env.as_user("editor")
+    seen = env.client.get("/audit").json()
+    assert seen[0]["action"] == "ADD_MEMBER" and seen[0]["details"] == {"role": "viewer"}
+    assert "project_owner_id" not in seen[0]
+
+    env.as_user("admin")
+    assert env.client.get("/audit").json()[0]["details"]["email"] == "stranger@example.com"

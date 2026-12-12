@@ -66,24 +66,28 @@ def get_global_audit_logs(
     limit: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
 ):
-    """List recent audit log entries across all projects owned by the user."""
+    """List recent audit log entries from every project the user can see, newest first.
+
+    As on a project's own activity, only the project's owner (or an admin)
+    sees the email of a member who was added or removed.
+    """
     try:
         with get_connection() as conn:
             with conn.cursor(cursor_factory=DictCursor) as cur:
                 if current_user.is_admin:
                     cur.execute(
                         """
-                        SELECT a.*, p.name as project_name 
+                        SELECT a.*, p.name as project_name
                         FROM audit_logs a
                         JOIN projects p ON a.project_id = p.id
-                        ORDER BY a.timestamp DESC LIMIT %s;
+                        ORDER BY a.timestamp DESC, a.id DESC LIMIT %s;
                         """,
                         (limit,),
                     )
                 else:
                     cur.execute(
                         """
-                        SELECT a.*, p.name as project_name
+                        SELECT a.*, p.name as project_name, p.owner_id AS project_owner_id
                         FROM audit_logs a
                         JOIN projects p ON a.project_id = p.id
                         WHERE a.user_id = %s
@@ -92,12 +96,19 @@ def get_global_audit_logs(
                                SELECT 1 FROM project_members pm
                                WHERE pm.project_id = p.id AND pm.user_id = %s
                            )
-                        ORDER BY a.timestamp DESC LIMIT %s;
+                        ORDER BY a.timestamp DESC, a.id DESC LIMIT %s;
                         """,
                         (current_user.user_id, current_user.user_id, current_user.user_id, limit),
                     )
-                return [_serialize(dict(r)) for r in cur.fetchall()]
+                rows = [_serialize(dict(r)) for r in cur.fetchall()]
     except Exception as e:
         logger.error(f"Failed to fetch global audit logs: {e}")
         raise HTTPException(
             status_code=500, detail="Failed to fetch audit logs")
+    for row in rows:
+        owner_id = row.pop("project_owner_id", None)
+        if current_user.is_admin or owner_id == current_user.user_id:
+            continue
+        if isinstance(row.get("details"), dict) and "email" in row["details"]:
+            row["details"] = {k: v for k, v in row["details"].items() if k != "email"}
+    return rows
