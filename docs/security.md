@@ -71,6 +71,7 @@ under [Known gaps](#known-gaps), not under controls.
 ## Sessions and the API
 
 - **The GitHub token never reaches browser JavaScript.** The browser calls the API through `/api/proxy`, a same-origin route that adds the token on the server and refuses cross-site writes. `/api/auth/session` has the token stripped out. WebSockets authenticate with a one-time, 60-second ticket from `POST /ws-tickets`, not the token.
+- **Browser security headers on every UI page** (`ui/next.config.mjs`): the console can't be framed by another site (clickjacking), browsers don't guess content types, referrers stop at the origin, camera, microphone and location are off, and HSTS keeps browsers on HTTPS. There is no full Content-Security-Policy yet, because Next.js's inline scripts would need nonces.
 - **No `git` in the API pod.** Branch listing and repository analysis use the GitHub API with the user's own token. The analysis download is size-capped and extracted without links or path traversal.
 - **Admins:**
   - only GitHub-verified emails count;
