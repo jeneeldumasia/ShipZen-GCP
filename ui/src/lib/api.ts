@@ -289,6 +289,16 @@ export interface Deployment {
   notes?: { type: "diagnosis" | "auto_fix"; code: string; message: string; suggestion?: string }[];
 }
 
+/** What started a deployment, in a word or two ("push", "manual deploy"). */
+export function describeTrigger(t: string): string {
+  if (t === "push") return "push";
+  if (t === "rollback") return "rollback";
+  if (t === "preview") return "preview";
+  if (t.startsWith("redeploy:")) return "redeploy";
+  if (t.startsWith("user:")) return "manual deploy";
+  return t;
+}
+
 export interface DetectedService {
   name: string;
   path: string;
