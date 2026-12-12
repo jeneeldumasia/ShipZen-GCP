@@ -33,7 +33,7 @@ export default async function AdminDeploymentsPage({
         </div>
       </div>
 
-      <div className="rounded-xl border border-canvas-border overflow-hidden">
+      <div className="rounded-xl border border-canvas-border overflow-x-auto">
         <table className="w-full text-left text-sm text-text-secondary">
           <thead className="bg-canvas-border/20 text-xs uppercase font-semibold text-text-secondary">
             <tr>
