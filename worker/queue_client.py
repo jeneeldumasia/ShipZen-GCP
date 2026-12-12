@@ -40,7 +40,6 @@ class QueueClient:
         pipe.xadd(self.dlq_stream, data)
         pipe.xack(self.stream, self.group, message_id)
         pipe.execute()
-        # Was print(), now uses logger
         logger.warning(f"Message {message_id} moved to DLQ")
 
     def recover_pending_messages(self):
@@ -74,9 +73,11 @@ class QueueClient:
                 if g['name'] == self.group:
                     shipzen_messages_in_flight.set(g['pending'])
                     # 'lag' = entries not yet delivered to any consumer (Redis >= 7).
-                    # The DeploymentQueueBacklog alert queries this gauge.
+                    # The DeploysStuckInQueue alert queries this gauge.
                     shipzen_queue_depth.set(g.get('lag') or 0)
             dlq_len = self.r.xlen(self.dlq_stream)
             shipzen_dlq_depth.set(dlq_len)
-        except Exception:
-            pass
+        except Exception as e:
+            # Metrics must never stop the worker, but say why the gauges
+            # stopped moving instead of leaving stale values unexplained.
+            logger.warning("Could not update queue metrics: %s", e)
