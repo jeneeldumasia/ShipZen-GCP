@@ -49,3 +49,17 @@ How ShipZen got to where it is. The details live in `git log` and
 - **Invitations** instead of a fixed allowlist; build containers other than
   Kaniko run unprivileged; build images pinned by digest; GitHub sign-in for
   Grafana and ArgoCD; `terraform validate` in CI.
+
+## December 2026: checks before merge
+
+- **CI covers everything that ships:** Python and UI lint, UI unit tests, a
+  build of every image, manifest schema validation and a Trivy configuration
+  scan, on every pull request; images on `main` build only after the tests pass.
+- **Pinned supply chain:** hashed Python lock files, actions pinned to SHAs on
+  their Node 24 versions, Dependabot for minor and patch updates; React 19 and
+  Next 16.5.
+- **Fixes found on the way:** the teardown kustomization didn't render; the
+  controller dropped a project for good after three failed reconciles (now it
+  retries with backoff and alerts); finished releases looked in progress; the
+  site icon was missing for signed-out visitors.
+
