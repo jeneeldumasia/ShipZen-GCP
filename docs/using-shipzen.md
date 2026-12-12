@@ -104,7 +104,7 @@ is the release-URL shape: a hyphen as the 9th character.
 | Go back to the previous version | **Roll back** on the project page. It asks first, naming the release it returns to. It's immediate while that release is still running (about 10 minutes after the switch), otherwise its saved image is deployed again without rebuilding |
 | Restart after changing env vars | **Restart** |
 | Stop a build | **Cancel** |
-| Read a finished build's output | **View build log** on the deployment page |
+| Read a finished build's output | **View build log** on the deployment page (copy or download it from the panel's top bar) |
 | See who deployed, rolled back or changed a variable | **Activity** on the project page |
 | See logs, traffic, errors, crashes | **Logs and charts in Grafana** on the project page (Grafana's **ShipZen — Your app** dashboard, with your project picked) |
 

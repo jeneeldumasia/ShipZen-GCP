@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Terminal, X, Wifi, WifiOff, Loader2 } from "lucide-react";
+import { Terminal, X, Wifi, WifiOff, Loader2, Copy, Download, ArrowDown } from "lucide-react";
+import { toast } from "sonner";
 import { api, getWsBaseUrl, wsTicket } from "@/lib/api";
 
 const ANSI_RE = /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g;
@@ -23,12 +24,19 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
   const scrollRef = useRef<HTMLPreElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const isLive = LIVE_STATES.has(deploymentState);
+  // Follow new output only while the reader is at the bottom: scrolling up to
+  // read an error used to be undone by the next line.
+  const [follow, setFollow] = useState(true);
 
-  // Auto-scroll whenever lines change
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines]);
+    if (el && follow) el.scrollTop = el.scrollHeight;
+  }, [lines, follow]);
+
+  const onScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (el) setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+  }, []);
 
   // Cleanup WS on unmount
   useEffect(() => {
@@ -83,6 +91,7 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
 
     setStatus("loading");
     setLines([]);
+    setFollow(true); // a finished build's log opens at its end, where errors are
 
     api.builds
       .logs(projectId, deploymentId, buildId)
@@ -114,7 +123,15 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
     wsRef.current = null;
     setStatus("idle");
     setLines([]);
+    setFollow(true);
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, handleClose]);
 
   // If deployment transitions out of live states while panel is open, switch to static
   useEffect(() => {
@@ -128,6 +145,26 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
 
   const logText = lines.join("\n");
   const isEmpty = lines.length === 0;
+  // Only real output: not the placeholders such as "[empty log]".
+  const hasOutput = !isEmpty && !(lines.length === 1 && /^\[.*\]$/.test(lines[0]));
+
+  const copyLog = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(logText);
+      toast.success("Build log copied");
+    } catch {
+      toast.error("Couldn't copy: your browser blocked the clipboard");
+    }
+  }, [logText]);
+
+  const downloadLog = useCallback(() => {
+    const url = URL.createObjectURL(new Blob([logText + "\n"], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `build-${(buildId ?? deploymentId).slice(0, 8)}.log`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [logText, buildId, deploymentId]);
 
   return (
     <>
@@ -140,8 +177,11 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm">
-          <div className="w-[800px] max-w-full bg-zinc-950 border-l border-zinc-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
+        >
+          <div role="dialog" aria-modal="true" aria-label="Build logs" className="w-[800px] max-w-full bg-zinc-950 border-l border-zinc-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
 
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-zinc-800 bg-zinc-900/50 flex-shrink-0">
@@ -179,13 +219,27 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
                 )}
               </div>
 
-              <button
-                onClick={handleClose}
-                aria-label="Close logs"
-                className="text-zinc-500 hover:text-white transition-colors"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-3">
+                {hasOutput && (
+                  <>
+                    <button onClick={copyLog} aria-label="Copy the build log" title="Copy"
+                      className="text-zinc-500 hover:text-white transition-colors">
+                      <Copy size={15} />
+                    </button>
+                    <button onClick={downloadLog} aria-label="Download the build log" title="Download"
+                      className="text-zinc-500 hover:text-white transition-colors">
+                      <Download size={15} />
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={handleClose}
+                  aria-label="Close logs"
+                  className="text-zinc-500 hover:text-white transition-colors"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Log body */}
@@ -203,6 +257,7 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
               ) : (
                 <pre
                   ref={scrollRef}
+                  onScroll={onScroll}
                   className="h-full overflow-y-auto p-4 text-[11px] font-mono leading-relaxed text-zinc-300 whitespace-pre-wrap"
                 >
                   {logText || "[no output]"}
@@ -212,6 +267,15 @@ export function LogViewer({ projectId, deploymentId, buildId, deploymentState }:
                     <span className="inline-block w-2 h-3 bg-emerald-400 ml-0.5 animate-pulse align-text-bottom" />
                   )}
                 </pre>
+              )}
+              {!follow && status === "live" && (
+                <button
+                  onClick={() => setFollow(true)}
+                  className="absolute bottom-4 right-6 flex items-center gap-1 rounded-full bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 shadow hover:bg-zinc-700"
+                >
+                  <ArrowDown size={12} />
+                  Follow new output
+                </button>
               )}
             </div>
 
