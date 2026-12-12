@@ -246,5 +246,5 @@ resource "helm_release" "kube_prometheus_stack" {
   })], local.grafana_sso_values) # + GitHub sign-in, when configured (sso.tf)
 
   timeout    = 900
-  depends_on = [time_sleep.wait_for_cluster_auth, helm_release.postgresql, helm_release.kyverno_policies]
+  depends_on = [time_sleep.wait_for_cluster_auth, helm_release.postgresql, helm_release.kyverno_policies, null_resource.kyverno_exceptions]
 }
