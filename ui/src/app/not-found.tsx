@@ -13,7 +13,7 @@ export default function NotFound() {
       <p className="text-text-secondary max-w-md text-sm">
         This page doesn&apos;t exist, or it belongs to a project you aren&apos;t a member of.
       </p>
-      <Link href="/" className="btn-primary mt-4 text-sm px-4 py-2">
+      <Link href="/" className="btn-primary mt-4">
         Back to projects
       </Link>
     </div>

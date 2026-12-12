@@ -32,7 +32,7 @@ export function RollbackButton({ projectId, target }: { projectId: string; targe
 
   return (
     <button onClick={rollback} disabled={loading} title={rollbackQuestion(target)}
-      className="btn-ghost flex items-center gap-1.5 disabled:opacity-50">
+      className="btn-secondary">
       <Undo2 size={15} /> {loading ? "Rolling back..." : "Roll back"}
     </button>
   );

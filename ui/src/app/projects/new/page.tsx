@@ -41,30 +41,23 @@ export default function NewProjectPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto mt-8 relative animate-fade-in">
-      {/* Premium Ambient Background */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-brand/10 rounded-full blur-[128px] opacity-60 animate-pulse" style={{ animationDuration: '4s' }} />
-        <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-[128px] opacity-60 animate-pulse" style={{ animationDuration: '6s' }} />
-      </div>
-      <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary mb-7 group">
+    <div className="max-w-xl animate-fade-in">
+      <Link href="/projects" className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary mb-6 group">
         <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition-transform" />
-        Back to Dashboard
+        Projects
       </Link>
 
-      <div className="flex flex-col items-center justify-center text-center gap-4 mb-10 mt-8">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand/20 to-indigo-500/10 flex items-center justify-center shadow-lg border border-brand/20 ring-4 ring-brand/5">
-          <FolderGit2 size={28} className="text-brand" />
+      <div className="flex items-center gap-3 mb-6">
+        <div className="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 flex items-center justify-center">
+          <FolderGit2 size={20} className="text-brand" />
         </div>
         <div>
-          <h1 className="text-3xl font-display font-bold text-text-primary tracking-tight">Create a Project</h1>
-          <p className="text-sm text-text-secondary mt-2 max-w-sm mx-auto">Establish a dedicated Kubernetes namespace with complete resource isolation.</p>
+          <h1 className="text-xl font-semibold text-text-primary tracking-tight">New project</h1>
+          <p className="text-sm text-text-secondary">Each project gets its own isolated Kubernetes namespace.</p>
         </div>
       </div>
 
-      <div className="card p-8 md:p-10 border border-canvas-border bg-canvas-card/80 backdrop-blur-2xl shadow-2xl relative overflow-hidden group">
-        {/* Subtle hover gradient inside card */}
-        <div className="absolute inset-0 bg-gradient-to-br from-brand/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
+      <div className="card p-6">
         {error && (
           <div className="flex items-start gap-2.5 bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-sm px-4 py-3 rounded-lg mb-5">
             <span className="mt-0.5 text-red-500">⚠</span>
@@ -73,13 +66,13 @@ export default function NewProjectPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="group/field relative">
-            <label htmlFor="project-name" className="block text-sm font-medium text-text-primary mb-2 transition-colors group-focus-within/field:text-brand">
-              Project Name
+          <div>
+            <label htmlFor="project-name" className="block text-sm font-medium text-text-primary mb-1.5">
+              Project name
             </label>
             <input
               id="project-name"
-              className="input transition-all duration-300 focus:shadow-[0_0_15px_rgba(var(--brand),0.15)] focus:ring-1 focus:ring-brand"
+              className="input"
               type="text"
               value={name}
               onChange={e => handleNameChange(e.target.value)}
@@ -89,44 +82,44 @@ export default function NewProjectPage() {
             />
           </div>
 
-          <div className="group/field relative">
-            <label htmlFor="project-namespace" className="block text-sm font-medium text-text-primary mb-2 transition-colors group-focus-within/field:text-brand">
-              Kubernetes Namespace
+          <div>
+            <label htmlFor="project-namespace" className="block text-sm font-medium text-text-primary mb-1.5">
+              Namespace
             </label>
             <div className="relative">
               <input
                 id="project-namespace"
-                className="input font-mono pr-28 transition-all duration-300 focus:shadow-[0_0_15px_rgba(var(--brand),0.15)] focus:ring-1 focus:ring-brand"
+                className="input font-mono pr-28"
                 type="text"
                 value={namespace}
                 onChange={e => setNamespace(e.target.value)}
                 placeholder="auth-service"
                 required
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-text-secondary pointer-events-none uppercase tracking-widest bg-canvas-border/50 px-2 py-0.5 rounded-full">
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-text-muted pointer-events-none bg-canvas-raised border border-canvas-border px-2 py-0.5 rounded-md">
                 auto-generated
               </span>
             </div>
-            <p className="text-[11px] text-text-secondary mt-2 opacity-70">
+            <p className="text-xs text-text-muted mt-1.5">
               Lowercase letters, numbers, and hyphens only. 3–63 characters.
             </p>
           </div>
 
           {/* Preview pill */}
-          <div className={`transition-all duration-500 ease-out overflow-hidden ${namespace ? "max-h-20 opacity-100 mt-6" : "max-h-0 opacity-0 mt-0"}`}>
-            <div className="flex items-center gap-3 p-4 bg-canvas-bg/50 rounded-xl border border-canvas-border shadow-inner">
+          <div className={`transition-all duration-500 ease-out overflow-hidden ${namespace ? "max-h-20 opacity-100" : "max-h-0 opacity-0"}`}>
+            <div className="flex items-center gap-3 px-4 py-3 bg-canvas-raised/50 rounded-lg border border-canvas-border">
               <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-medium text-text-secondary uppercase tracking-widest">Target Namespace:</span>
-              <code className="font-mono text-brand font-bold text-sm bg-brand/10 px-2 py-0.5 rounded-md">{namespace}</code>
+              <span className="text-sm text-text-secondary">Namespace</span>
+              <code className="font-mono text-brand font-medium text-sm bg-brand/10 px-2 py-0.5 rounded-md">{namespace}</code>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 pt-6 mt-4 border-t border-canvas-border">
-            <button type="submit" disabled={loading || !name || !namespace} className="btn-primary flex-1 py-3 text-sm font-bold tracking-wide shadow-lg hover:shadow-brand/20 transition-all hover:-translate-y-0.5 disabled:transform-none">
+          <div className="flex items-center gap-3 pt-5 border-t border-canvas-border">
+            <button type="submit" disabled={loading || !name || !namespace} className="btn-primary">
               {loading ? <Loader2 size={16} className="animate-spin" /> : null}
-              {loading ? "PROVISIONING..." : "CREATE PROJECT"}
+              {loading ? "Creating..." : "Create project"}
             </button>
-            <Link href="/" className="btn-ghost py-3 px-6 text-sm font-medium hover:bg-canvas-border/50">Cancel</Link>
+            <Link href="/projects" className="btn-secondary">Cancel</Link>
           </div>
         </form>
       </div>

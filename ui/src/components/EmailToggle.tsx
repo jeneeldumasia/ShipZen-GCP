@@ -29,10 +29,10 @@ export function EmailToggle({ initial }: { initial: boolean }) {
       onClick={toggle}
       disabled={busy}
       aria-pressed={on}
-      className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-canvas-border/30 transition-all disabled:opacity-50"
+      className="p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-canvas-hover transition-colors disabled:opacity-50"
       title={on ? "Deploy emails are on (click to turn off)" : "Deploy emails are off (click to turn on)"}
     >
-      {on ? <Bell size={14} /> : <BellOff size={14} />}
+      {on ? <Bell size={15} /> : <BellOff size={15} />}
     </button>
   );
 }

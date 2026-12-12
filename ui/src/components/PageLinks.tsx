@@ -11,13 +11,13 @@ export function PageLinks({ basePath, page, hasMore, noun }: {
   if (page <= 1 && !hasMore) return null;
   const href = (n: number) => (n <= 1 ? basePath : `${basePath}?page=${n}`);
   return (
-    <nav aria-label={`${noun} pages`} className="flex items-center justify-between py-3 text-xs">
+    <nav aria-label={`${noun} pages`} className="flex items-center justify-between pt-6 text-sm">
       {page > 1 ? (
-        <Link href={href(page - 1)} className="text-brand hover:text-brand-hover">← Newer {noun}</Link>
+        <Link href={href(page - 1)} className="btn-secondary !py-1.5">← Newer {noun}</Link>
       ) : <span />}
-      <span className="text-text-secondary">Page {page}</span>
+      <span className="text-text-muted">Page {page}</span>
       {hasMore ? (
-        <Link href={href(page + 1)} className="text-brand hover:text-brand-hover">Older {noun} →</Link>
+        <Link href={href(page + 1)} className="btn-secondary !py-1.5">Older {noun} →</Link>
       ) : <span />}
     </nav>
   );
