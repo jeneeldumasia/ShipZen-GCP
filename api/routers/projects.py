@@ -267,6 +267,36 @@ def set_project_subdomain(request: Request, project_id: str, body: SetSubdomainR
     return out
 
 
+class SetBranchRequest(BaseModel):
+    branch: str
+
+    @field_validator("branch")
+    @classmethod
+    def validate_branch(cls, v: str) -> str:
+        return check_branch(v.strip())
+
+
+@router.put("/projects/{project_id}/branch", tags=["Projects"])
+@limiter.limit("10/minute")
+def set_project_branch(request: Request, project_id: str, body: SetBranchRequest,
+                       project: dict = Depends(verify_project_write_access),
+                       current_user: User = Depends(get_current_user)):
+    """Choose which branch's pushes deploy automatically (through the GitHub App)."""
+    with get_connection() as conn:
+        with conn.cursor(cursor_factory=DictCursor) as cur:
+            cur.execute("UPDATE projects SET branch = %s WHERE id = %s AND deleted_at IS NULL RETURNING branch;",
+                        (body.branch, project_id))
+            row = cur.fetchone()
+        conn.commit()
+    if not row:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if (project.get("branch") or "main") != body.branch:
+        log_audit_event(project_id=project_id, user_id=current_user.user_id, action="SET_BRANCH",
+                        resource_type="project", resource_id=project_id,
+                        details={"branch": body.branch, "from": project.get("branch") or "main"})
+    return {"branch": row["branch"]}
+
+
 class ScalingRequest(BaseModel):
     instance_size: str = "small"
     min_instances: int = 1

@@ -159,11 +159,15 @@ def _create_deployment(request: Request, project_id: str, body: CreateDeployment
                 }
                 queue_deployment(cur, payload)
                 if repo and not project.get("github_repo_id"):
-                    # First GitHub deployment: bind the project to this repository.
+                    # First GitHub deployment: bind the project to this repository,
+                    # and follow pushes to the branch it deployed (the project page
+                    # can change that later).
                     cur.execute(
-                        "UPDATE projects SET github_repo_id = %s, github_repo_full_name = %s "
+                        "UPDATE projects SET github_repo_id = %s, github_repo_full_name = %s, "
+                        "repo_url = COALESCE(repo_url, %s), branch = COALESCE(%s, branch) "
                         "WHERE id = %s AND github_repo_id IS NULL;",
-                        (repo["id"], repo["full_name"], project_id))
+                        (repo["id"], repo["full_name"], f"https://github.com/{repo['full_name']}",
+                         body.branch, project_id))
             conn.commit()
     except Exception as e:
         logger.error(f"Failed to create deployment: {e}")

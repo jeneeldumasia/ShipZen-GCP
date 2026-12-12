@@ -146,6 +146,10 @@ export interface Project {
   latest_deployment_state?: Deployment["state"] | null;
   latest_deployment_at?: string | null;
   subdomain?: string | null;
+  // The repository the project deploys and the branch whose pushes deploy automatically.
+  repo_url?: string | null;
+  branch?: string | null;
+  github_repo_full_name?: string | null;
   instance_size?: InstanceSize;
   min_instances?: number;
   max_instances?: number;
@@ -370,6 +374,7 @@ export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
     case "UPDATE_SECRET": return `set the secret ${str("key")}`.trimEnd();
     case "DELETE_SECRET": return `removed the secret ${str("key")}`.trimEnd();
     case "APPLY_ENV": return "redeployed to apply variables";
+    case "SET_BRANCH": return `set pushes to ${str("branch") || "a branch"} to deploy automatically`;
     case "SET_SUBDOMAIN": return str("subdomain") ? `set the custom name ${str("subdomain")}` : "removed the custom name";
     case "SET_SCALING": return "changed the size and instances";
     case "ADD_MEMBER": return `added ${str("email") || "a member"}${str("role") ? ` as ${str("role")}` : ""}`;
@@ -480,6 +485,8 @@ export const api = {
     rollbackTarget: (id: string) => request<RollbackTarget>(`/projects/${id}/rollback`),
     rollback: (id: string) =>
       request<{ message?: string; deployment_id: string; instant?: boolean }>(`/projects/${id}/rollback`, { method: "POST" }),
+    setBranch: (id: string, branch: string) =>
+      request<{ branch: string }>(`/projects/${id}/branch`, { method: "PUT", body: JSON.stringify({ branch }) }),
     setSubdomain: (id: string, subdomain: string | null) =>
       request<Project & { vanity_url: string | null }>(`/projects/${id}/subdomain`, {
         method: "PUT",

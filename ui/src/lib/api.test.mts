@@ -60,6 +60,7 @@ test("a project whose newest deploy failed needs attention though it is Ready", 
 
 test("activity entries read as sentences", () => {
   assert.equal(describeAudit({ action: "DEPLOY", details: { branch: "main" } }), "deployed main");
+  assert.equal(describeAudit({ action: "SET_BRANCH", details: { branch: "dev", from: "main" } }), "set pushes to dev to deploy automatically");
   assert.equal(describeAudit({ action: "UPDATE_MEMBER_ROLE", details: { email: "a@b.co", from: "viewer", role: "editor" } }), "made a@b.co an editor");
   assert.equal(describeAudit({ action: "WEBHOOK_DEPLOY", details: { branch: "dev" } }), "deployed a push to dev");
   assert.equal(describeAudit({ action: "PREVIEW_DEPLOY", details: { pr_number: 12 } }), "started a preview for pull request #12");

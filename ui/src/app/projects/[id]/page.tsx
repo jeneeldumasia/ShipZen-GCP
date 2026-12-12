@@ -261,7 +261,8 @@ export default async function ProjectPage({ params, searchParams }: {
       <Suspense fallback={null}>
         <Activity projectId={project.id} />
       </Suspense>
-      <Webhooks />
+      <Webhooks projectId={project.id} repo={project.github_repo_full_name ?? null}
+                branch={project.branch || "main"} writable={writable} />
       <ProjectShortcuts projectId={project.id} />
     </div>
   );

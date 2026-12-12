@@ -40,6 +40,7 @@ EXPECTED_ROUTES = {
     ("GET", "/projects/{project_id}/members"), ("POST", "/projects/{project_id}/members"),
     ("DELETE", "/projects/{project_id}/members/{target_user_id}"),
     ("PUT", "/projects/{project_id}/members/{target_user_id}"),
+    ("PUT", "/projects/{project_id}/branch"),
     ("POST", "/projects/{project_id}/deployments"), ("GET", "/projects/{project_id}/deployments"),
     ("GET", "/projects/{project_id}/deployments/{deployment_id}"),
     ("POST", "/projects/{project_id}/deployments/{deployment_id}/cancel"),
@@ -723,8 +724,47 @@ def test_first_github_deploy_binds_an_unbound_project(env):
     r = env.client.post("/projects", json={"name": "Loose", "namespace": "loose-ns"})
     pid = r.json()["id"]
     _sql("UPDATE projects SET status = 'Ready' WHERE id = %s", (pid,))
-    assert env.client.post(f"/projects/{pid}/deployments", json={"repo_url": "https://github.com/o/other"}).status_code == 202
-    assert _sql("SELECT github_repo_id FROM projects WHERE id = %s", (pid,)) == [(2,)]
+    assert env.client.post(f"/projects/{pid}/deployments",
+                           json={"repo_url": "https://github.com/o/other", "branch": "dev"}).status_code == 202
+    assert _sql("SELECT github_repo_id, repo_url, branch FROM projects WHERE id = %s", (pid,)) == [
+        (2, "https://github.com/o/other", "dev")]
+
+
+def test_a_project_made_in_the_ui_auto_deploys_pushes_to_its_branch(env, monkeypatch):
+    """Projects created in the UI have no repo_url; the first deploy binds them, and the
+    GitHub App's pushes to the chosen branch must then find and deploy them."""
+    env.as_user("owner")
+    pid = env.client.post("/projects", json={"name": "Ui", "namespace": "ui-ns"}).json()["id"]
+    _sql("UPDATE projects SET status = 'Ready' WHERE id = %s", (pid,))
+    assert env.client.post(f"/projects/{pid}/deployments",
+                           json={"repo_url": "https://github.com/o/other", "branch": "dev"}).status_code == 202
+    _sql("UPDATE deployments SET state = 'Running' WHERE project_id = %s", (pid,))
+
+    monkeypatch.setenv("GITHUB_APP_WEBHOOK_SECRET", "app-secret")
+
+    def push(branch):
+        body = json.dumps({"ref": f"refs/heads/{branch}", "head_commit": {"id": "e" * 40, "message": "m"},
+                           "repository": {"id": 2, "clone_url": "https://github.com/o/other.git",
+                                          "html_url": "https://github.com/o/other"}}).encode()
+        return env.client.post("/webhooks/github-app", content=body, headers={
+            "X-GitHub-Event": "push", "x-hub-signature-256": _signed("app-secret", body)})
+
+    assert push("main").json()["message"].startswith("No matching project")
+    assert len(push("dev").json()["deployment_ids"]) == 1
+
+
+def test_editors_choose_the_auto_deploy_branch(env):
+    pid = _make_project(env)
+    env.as_user("viewer")
+    assert env.client.put(f"/projects/{pid}/branch", json={"branch": "dev"}).status_code == 403
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/branch", json={"branch": "../etc"}).status_code == 422
+    r = env.client.put(f"/projects/{pid}/branch", json={"branch": "release/2.0"})
+    assert r.status_code == 200 and r.json() == {"branch": "release/2.0"}
+    assert env.client.get(f"/projects/{pid}").json()["branch"] == "release/2.0"
+    assert env.client.put(f"/projects/{pid}/branch", json={"branch": "release/2.0"}).status_code == 200
+    entries = _sql("SELECT details FROM audit_logs WHERE project_id = %s AND action = 'SET_BRANCH'", (pid,))
+    assert [e[0] for e in entries] == [{"branch": "release/2.0", "from": "main"}]
 
 
 def test_project_webhook_deploys_after_a_manual_deploy_without_dot_git(env):

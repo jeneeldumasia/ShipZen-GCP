@@ -66,7 +66,9 @@ When a newer release goes live, the one before it is scaled down and shows as
 return to it quickly.
 
 With the ShipZen GitHub App installed on the repository, a push to the project's
-branch deploys automatically (pushes to other branches are ignored). A project
+branch deploys automatically (pushes to other branches are ignored). The branch is
+the one the project first deployed; editors can change it under **GitHub
+Integration** on the project page. A project
 builds one release at a time, so a push that arrives while one is building waits:
 the project page shows it, and it deploys as soon as the current release finishes.
 If several arrive meanwhile, only the newest is deployed.
