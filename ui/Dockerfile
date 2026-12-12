@@ -17,4 +17,7 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 EXPOSE 3000
 ENV PORT=3000
+# The node image's built-in non-root user (uid 1000), the same uid the
+# Kubernetes Deployment runs as (infra/ui/deployment.yaml runAsUser: 1000).
+USER node
 CMD ["node", "server.js"]

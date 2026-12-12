@@ -1,0 +1,14 @@
+# Findings the Tests workflow's config-scan job accepts, each with its reason.
+# Anything else rated HIGH or CRITICAL fails the pull request.
+
+# GKE control plane without master authorized networks. Known and documented
+# (docs/security.md, "Known gaps"): GitHub-hosted runners deploy to the cluster
+# from IP addresses that change, so a fixed allowlist would block CI. Access
+# still needs a Google identity with IAM rights on the cluster.
+GCP-0061
+
+# Cloud SQL doesn't force TLS on every connection. The instance has no public
+# IP (ipv4_enabled = false) and is reachable only inside the VPC. Forcing TLS
+# (ssl_mode = "ENCRYPTED_ONLY") is worth doing but changes the live instance,
+# so it gets its own change and test, not a CI fix.
+GCP-0015
