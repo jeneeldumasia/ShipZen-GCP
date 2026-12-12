@@ -49,9 +49,14 @@ export async function wsTicket(): Promise<string> {
 /** An API response that wasn't 2xx. `status` lets pages tell "not found"
  *  apart from "the API is down" instead of treating every failure alike. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  // A plain field, not a constructor parameter property: the unit tests run
+  // this file with Node's type stripping, which doesn't support those.
+  readonly status: number;
+
+  constructor(message: string, status: number) {
     super(message);
     this.name = "ApiError";
+    this.status = status;
   }
 }
 
