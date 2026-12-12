@@ -444,6 +444,9 @@ def add_project_member(
                 """, (project_id, target_user['id'], body.role))
                 new_member = cur.fetchone()
                 conn.commit()
+                log_audit_event(project_id=project_id, user_id=current_user.user_id, action="ADD_MEMBER",
+                                resource_type="project", resource_id=project_id,
+                                details={"email": target_user['email'], "role": new_member['role']})
                 return _serialize({
                     "user_id": target_user['id'],
                     "email": target_user['email'],
@@ -472,7 +475,8 @@ def remove_project_member(
     assert_project_owner(project_id, current_user, "Only project owners can manage members")
     with get_connection() as conn:
         with conn.cursor(cursor_factory=DictCursor) as cur:
-            cur.execute("SELECT role FROM project_members WHERE project_id = %s AND user_id = %s;",
+            cur.execute("SELECT pm.role, u.email FROM project_members pm LEFT JOIN users u ON u.id = pm.user_id "
+                        "WHERE pm.project_id = %s AND pm.user_id = %s;",
                         (project_id, target_user_id))
             target_member = cur.fetchone()
 
@@ -486,6 +490,9 @@ def remove_project_member(
             cur.execute("DELETE FROM project_members WHERE project_id = %s AND user_id = %s;",
                         (project_id, target_user_id))
             conn.commit()
+            log_audit_event(project_id=project_id, user_id=current_user.user_id, action="REMOVE_MEMBER",
+                            resource_type="project", resource_id=project_id,
+                            details={"email": target_member['email'], "role": target_member['role']})
 
             # Instantly evict cached permissions for removed user
             evict_user_token_cache(target_user_id)

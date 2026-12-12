@@ -64,6 +64,9 @@ test("activity entries read as sentences", () => {
   assert.equal(describeAudit({ action: "PREVIEW_DEPLOY", details: { pr_number: 12 } }), "started a preview for pull request #12");
   assert.equal(describeAudit({ action: "UPDATE_SECRET", details: { key: "DB_URL" } }), "set the secret DB_URL");
   assert.equal(describeAudit({ action: "SET_SUBDOMAIN", details: { subdomain: null } }), "removed the custom name");
+  assert.equal(describeAudit({ action: "ADD_MEMBER", details: { email: "b@example.com", role: "editor" } }),
+               "added b@example.com as editor");
+  assert.equal(describeAudit({ action: "REMOVE_MEMBER", details: { email: null } }), "removed a member");
   assert.equal(describeAudit({ action: "SOMETHING_NEW", details: {} }), "something new");
 });
 
@@ -71,5 +74,5 @@ test("activity names people by email and GitHub's actions as GitHub", () => {
   assert.equal(auditActor({ user_id: "u1", user_email: "a@example.com" }), "a@example.com");
   assert.equal(auditActor({ user_id: "webhook", user_email: null }), "GitHub");
   assert.equal(auditActor({ user_id: "github-app" }), "GitHub");
-  assert.equal(auditActor({ user_id: "gone", user_email: null }), "Someone");
+  assert.equal(auditActor({ user_id: "other", user_email: null }), "A teammate");
 });

@@ -1534,8 +1534,27 @@ def test_project_activity_says_who_did_what_newest_first(env):
     assert env.client.put(f"/projects/{pid}/env", json={"key": "PORT_NAME", "value": "x"}).status_code == 200
     _sql("INSERT INTO audit_logs (project_id, user_id, action, resource_type, resource_id, details) "
          "VALUES (%s, 'webhook', 'WEBHOOK_DEPLOY', 'deployment', 'd1', '{}')", (pid,))
-    env.as_user("viewer")
+    env.as_user("owner")
     entries = env.client.get(f"/projects/{pid}/audit", params={"limit": 3}).json()
     assert [(e["action"], e["user_email"]) for e in entries] == [
         ("WEBHOOK_DEPLOY", None), ("UPDATE_ENV", "editor@example.com"), ("CREATE", "owner@example.com")]
     assert entries[1]["details"] == {"key": "PORT_NAME"}  # the name, never the value
+
+
+def test_member_changes_are_in_the_activity_and_only_owners_see_emails(env):
+    """Only owners and admins may list members, so only they see other people's emails."""
+    pid = _make_project(env)
+    env.as_user("owner")
+    assert env.client.post(f"/projects/{pid}/members", json={"email": "stranger@example.com", "role": "viewer"}).status_code == 201
+    assert env.client.delete(f"/projects/{pid}/members/stranger").status_code == 200
+    entries = env.client.get(f"/projects/{pid}/audit").json()
+    assert [(e["action"], e["details"]) for e in entries[:2]] == [
+        ("REMOVE_MEMBER", {"email": "stranger@example.com", "role": "viewer"}),
+        ("ADD_MEMBER", {"email": "stranger@example.com", "role": "viewer"})]
+
+    env.as_user("editor")
+    assert env.client.put(f"/projects/{pid}/env", json={"key": "A", "value": "x"}).status_code == 200
+    seen = env.client.get(f"/projects/{pid}/audit").json()
+    assert [(e["action"], e["user_email"]) for e in seen[:3]] == [
+        ("UPDATE_ENV", "editor@example.com"), ("REMOVE_MEMBER", None), ("ADD_MEMBER", None)]
+    assert seen[1]["details"] == {"role": "viewer"}
