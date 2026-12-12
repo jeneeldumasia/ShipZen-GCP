@@ -25,10 +25,15 @@ export function RedeployButton({ projectId, deploymentId }: { projectId: string;
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      // Shortcut R: Redeploy
-      if (e.key.toLowerCase() === "r" && !e.metaKey && !e.ctrlKey && e.target === document.body && !loading) {
+      // Shortcut R: Redeploy. A redeploy builds and goes live, and one stray
+      // key press used to start it, so the shortcut asks first; the button,
+      // a deliberate click, doesn't.
+      if (e.key.toLowerCase() === "r" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey &&
+          e.target === document.body && !loading) {
         e.preventDefault();
-        handleRedeploy();
+        if (window.confirm("Redeploy? This builds the same branch again and rolls it out.")) {
+          handleRedeploy();
+        }
       }
     };
 
@@ -40,6 +45,7 @@ export function RedeployButton({ projectId, deploymentId }: { projectId: string;
     <button
       onClick={handleRedeploy}
       disabled={loading}
+      title="Redeploy (shortcut: R)"
       className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 disabled:opacity-50"
     >
       <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
