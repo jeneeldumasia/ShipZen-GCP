@@ -126,10 +126,11 @@ export default function NewDeploymentPage() {
 
         {/* Repo URL */}
         <div>
-          <label className="block text-sm font-medium text-text-primary mb-1.5">Repository URL</label>
+          <label htmlFor="deploy-repo" className="block text-sm font-medium text-text-primary mb-1.5">Repository URL</label>
           <div className="relative">
             <Globe size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary pointer-events-none" />
             <input
+              id="deploy-repo"
               className="input pl-9 font-mono"
               type="text"
               value={repoUrl}
@@ -147,7 +148,7 @@ export default function NewDeploymentPage() {
 
         {/* Branch */}
         <div>
-          <label className="block text-sm font-medium text-text-primary mb-1.5">Branch</label>
+          <label htmlFor="deploy-branch" className="block text-sm font-medium text-text-primary mb-1.5">Branch</label>
           <div className="relative">
             {loadingBranches ? (
               <Loader2 size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary animate-spin" />
@@ -157,6 +158,7 @@ export default function NewDeploymentPage() {
             
             {branches.length > 0 && !branchError ? (
               <select
+                id="deploy-branch"
                 className="input pl-9 font-mono appearance-none"
                 value={branch}
                 onChange={e => setBranch(e.target.value)}
@@ -168,6 +170,7 @@ export default function NewDeploymentPage() {
               </select>
             ) : (
               <input
+                id="deploy-branch"
                 className="input pl-9 font-mono"
                 type="text"
                 value={branch}
@@ -241,8 +244,9 @@ export default function NewDeploymentPage() {
           {showAdvanced && (
             <div className="mt-4 pt-4 border-t border-canvas-border space-y-4 animate-fade-in">
               <div>
-                <label className="block text-sm font-medium text-text-primary mb-1.5">Container Port</label>
+                <label htmlFor="deploy-port" className="block text-sm font-medium text-text-primary mb-1.5">Container Port</label>
                 <input
+                  id="deploy-port"
                   type="number"
                   min={1}
                   max={65535}
@@ -250,8 +254,9 @@ export default function NewDeploymentPage() {
                   onChange={e => setPort(Number(e.target.value))}
                   className="input w-32"
                 />
-                <label className="block text-sm font-medium text-text-primary mb-1.5 mt-4">Build folder</label>
+                <label htmlFor="deploy-build-folder" className="block text-sm font-medium text-text-primary mb-1.5 mt-4">Build folder</label>
                 <input
+                  id="deploy-build-folder"
                   type="text"
                   value={buildContext}
                   onChange={e => setBuildContext(e.target.value)}

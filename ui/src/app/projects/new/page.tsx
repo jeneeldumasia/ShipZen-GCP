@@ -74,10 +74,11 @@ export default function NewProjectPage() {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="group/field relative">
-            <label className="block text-sm font-medium text-text-primary mb-2 transition-colors group-focus-within/field:text-brand">
+            <label htmlFor="project-name" className="block text-sm font-medium text-text-primary mb-2 transition-colors group-focus-within/field:text-brand">
               Project Name
             </label>
             <input
+              id="project-name"
               className="input transition-all duration-300 focus:shadow-[0_0_15px_rgba(var(--brand),0.15)] focus:ring-1 focus:ring-brand"
               type="text"
               value={name}
@@ -89,11 +90,12 @@ export default function NewProjectPage() {
           </div>
 
           <div className="group/field relative">
-            <label className="block text-sm font-medium text-text-primary mb-2 transition-colors group-focus-within/field:text-brand">
+            <label htmlFor="project-namespace" className="block text-sm font-medium text-text-primary mb-2 transition-colors group-focus-within/field:text-brand">
               Kubernetes Namespace
             </label>
             <div className="relative">
               <input
+                id="project-namespace"
                 className="input font-mono pr-28 transition-all duration-300 focus:shadow-[0_0_15px_rgba(var(--brand),0.15)] focus:ring-1 focus:ring-brand"
                 type="text"
                 value={namespace}
