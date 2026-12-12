@@ -46,6 +46,21 @@ export async function wsTicket(): Promise<string> {
   return (await res.json()).ticket;
 }
 
+/** An API response that wasn't 2xx. `status` lets pages tell "not found"
+ *  apart from "the API is down" instead of treating every failure alike. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** True for a project or deployment the caller can't see: missing (404) or
+ *  not theirs (403, which shouldn't reveal that it exists). */
+export function isNotFound(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 404 || e.status === 403);
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {}
@@ -72,7 +87,7 @@ async function request<T>(
       const body = await res.json();
       message = body.detail ?? body.message ?? message;
     } catch {}
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
 
   // 204 No Content or empty body

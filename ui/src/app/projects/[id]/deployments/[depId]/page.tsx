@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Terminal } from "lucide-react";
-import { api, canWrite, k8sSlug } from "@/lib/api";
+import { api, canWrite, isNotFound, k8sSlug } from "@/lib/api";
 import { AutoRefresh } from "./AutoRefresh";
 import { RedeployButton } from "./RedeployButton";
 import { RestartAppButton } from "./RestartAppButton";
@@ -60,7 +60,7 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
     deployment = await api.deployments.get(params.id, params.depId); 
     project = await api.projects.get(params.id);
   }
-  catch { notFound(); }
+  catch (e) { if (isNotFound(e)) notFound(); throw e; }
 
   const isActive = ["Queued", "Building", "Deploying", "Verifying"].includes(deployment.state);
   const needsLiveUpdates = isActive;
