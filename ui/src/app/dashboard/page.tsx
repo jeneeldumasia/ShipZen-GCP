@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { api, needsAttention, projectHeadline, Project } from "@/lib/api";
+import { api, needsAttention, projectHeadline, Project, PROJECTS_PAGE_SIZE } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Greeting } from "./Greeting";
 
@@ -10,8 +10,11 @@ export const metadata = { title: "Dashboard" };
 export default async function DashboardPage() {
   // No catch: if the API can't be reached, the error page (with Try again)
   // shows instead of "no projects", which read as if they had been deleted.
-  const projects: Project[] = await api.projects.list();
-  
+  // One more than a page tells us whether there are more than we show.
+  const fetched: Project[] = await api.projects.list(0, PROJECTS_PAGE_SIZE + 1);
+  const hasMore = fetched.length > PROJECTS_PAGE_SIZE;
+  const projects = fetched.slice(0, PROJECTS_PAGE_SIZE);
+
   // An app whose newest deploy failed needs attention too, even though its
   // project is Ready: this used to say "All systems operational" then.
   const attentionCount = projects.filter(needsAttention).length;
@@ -74,6 +77,12 @@ export default async function DashboardPage() {
               </Link>
             ))}
           </div>
+        )}
+        {hasMore && (
+          <p className="mt-12 text-center text-sm text-text-secondary">
+            Showing your {PROJECTS_PAGE_SIZE} newest projects.{" "}
+            <Link href="/projects" className="text-brand hover:underline">See all projects</Link>
+          </p>
         )}
       </div>
     </div>
