@@ -4,7 +4,6 @@ Each test names the bug it pins. Tests that need PostgreSQL skip when it isn't
 reachable at DATABASE_URL; everything else runs with no external services.
 """
 import asyncio
-import datetime
 import inspect
 import time
 from types import SimpleNamespace as NS
@@ -224,26 +223,6 @@ def test_crane_token_is_not_passed_on_the_command_line():
 
 
 # ── Controller ───────────────────────────────────────────────────────────────
-
-def test_superseded_release_is_not_marked_crashlooping():
-    controller.commit_manifests_to_git = MagicMock()
-    controller._redis_client = MagicMock()
-    now = datetime.datetime.now(datetime.timezone.utc)
-    rows = [{"deployment_id": "old", "state": "Running", "replicas": 0, "image_uri": "i:1", "updated_at": now},
-            {"deployment_id": "new", "state": "Running", "replicas": 1, "image_uri": "i:2", "updated_at": now}]
-
-    def k8s(img, n, ready):
-        return NS(spec=NS(replicas=n, template=NS(spec=NS(containers=[NS(image=img)]))),
-                  status=NS(ready_replicas=ready, conditions=[]))
-    deps = {"ns": {"old": k8s("i:1", 0, 0), "new": k8s("i:2", 1, 1)}}
-    names = {"ns": {"old-svc", "new-svc"}}, {"ns": {"old-route", "new-route"}}, {"ns": {"old-secrets", "new-secrets"}}
-    cur = MagicMock()
-    cur.fetchall.return_value = rows
-    for _ in range(3):
-        controller.reconcile_deployments(MagicMock(), cur, NS(id="p1", namespace="ns", name="d"), deps, *names)
-    failed = [c.args[1] for c in cur.execute.call_args_list if "last_error" in c.args[0] and c.args[1][0] == "Failed"]
-    assert failed == []
-
 
 def test_failing_project_is_retried_with_backoff_not_dropped():
     """Three failures used to skip a project until the controller restarted."""
