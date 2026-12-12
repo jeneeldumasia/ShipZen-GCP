@@ -32,6 +32,15 @@ EVENTS = {
     "preview": ("preview is ready", "A preview of {project} for a pull request is ready."),
 }
 
+# A pull request preview that breaks never touches the live app, so its emails
+# say so instead of sounding like production went down.
+PREVIEW_EVENTS = {
+    "failed": ("preview for PR #{pr} failed to deploy",
+               "The preview of {project} for pull request #{pr} failed. The live app is not affected."),
+    "down": ("preview for PR #{pr} is down",
+             "The preview of {project} for pull request #{pr} keeps crashing. The live app is not affected."),
+}
+
 
 def _api_key() -> str:
     return os.getenv("RESEND_API_KEY", "").strip()
@@ -53,9 +62,12 @@ def recipients(cur, project_id: str) -> list[str]:
 def compose(event: str, project: str, deployment: dict, detail: str = None) -> tuple[str, str, str]:
     """(subject, text, html) for one event."""
     short, lead = EVENTS[event]
-    subject = f"{project} {short}"
+    if deployment.get("kind") == "preview" and event in PREVIEW_EVENTS:
+        short, lead = PREVIEW_EVENTS[event]
+    pr = deployment.get("pr_number") or "?"
+    subject = f"{project} {short.format(pr=pr)}"
     url = f"{UI_URL}/projects/{deployment['project_id']}/deployments/{deployment['deployment_id']}"
-    lines = [lead.format(project=project)]
+    lines = [lead.format(project=project, pr=pr)]
     if deployment.get("commit_sha"):
         msg = (deployment.get("commit_message") or "").splitlines()[0][:120] if deployment.get("commit_message") else ""
         lines.append(f"Commit {deployment['commit_sha'][:7]}" + (f": {msg}" if msg else ""))
@@ -106,13 +118,15 @@ def notify_deployment(conn, redis_client, deployment_id: str, event: str, detail
             return
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT d.deployment_id, d.project_id, d.commit_sha, d.commit_message, d.branch, p.name "
+                "SELECT d.deployment_id, d.project_id, d.commit_sha, d.commit_message, d.branch, "
+                "d.kind, d.pr_number, p.name "
                 "FROM deployments d JOIN projects p ON p.id = d.project_id WHERE d.deployment_id = %s;",
                 (deployment_id,))
             row = cur.fetchone()
             if not row:
                 return
-            dep = dict(zip(("deployment_id", "project_id", "commit_sha", "commit_message", "branch", "name"), row))
+            dep = dict(zip(("deployment_id", "project_id", "commit_sha", "commit_message", "branch",
+                            "kind", "pr_number", "name"), row))
             to = recipients(cur, dep["project_id"])
         if not to:
             return
