@@ -447,8 +447,13 @@ def test_cancel(env):
     env.as_user("viewer")
     assert env.client.post(f"/projects/{pid}/deployments/{did}/cancel").status_code == 403
     env.as_user("editor")
+    redis = MagicMock()
+    env.stubs.set("_redis_client", redis)
     assert env.client.post(f"/projects/{pid}/deployments/{did}/cancel").status_code == 202
     assert _sql("SELECT state, last_error FROM deployments WHERE deployment_id = %s", (did,)) == [("Failed", "Cancelled by user")]
+    # An open deployment page hears about it at once.
+    redis.publish.assert_any_call(f"shipzen:status:{did}",
+                                  json.dumps({"state": "Failed", "last_error": "Cancelled by user"}))
     assert env.client.post(f"/projects/{pid}/deployments/{did}/cancel").status_code == 400
 
 

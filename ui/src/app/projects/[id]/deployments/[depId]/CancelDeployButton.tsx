@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -13,13 +14,15 @@ export function CancelDeployButton({
   deploymentId: string;
 }) {
   const [loading, setLoading] = useState(false);
+  const router = useRouter();
 
   async function handleCancel() {
     setLoading(true);
     try {
       await api.deployments.cancel(projectId, deploymentId);
       toast.success("Deployment cancelled");
-      // The page will automatically re-render when the WebSocket or auto-refresh picks up the Failed state
+      // Show the cancelled state now, even if the live status stream is down.
+      router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to cancel");
       setLoading(false);

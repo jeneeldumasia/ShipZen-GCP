@@ -137,6 +137,14 @@ def test_a_redelivered_message_for_a_deployment_past_building_is_acked(worker, s
     assert env.jobs == []
 
 
+def test_a_deployment_cancelled_while_queued_is_not_built(worker):
+    env = Env(worker, deployment={"state": "Failed", "last_error": "Cancelled by user"})
+    env.run(message("https://github.com/o/r"))
+    env.queue.ack_message.assert_called_once_with(MESSAGE_ID)
+    env.state.update_state.assert_not_called()
+    assert env.jobs == []
+
+
 @pytest.mark.parametrize("deployment, deleted", [(False, False), (None, True)])
 def test_a_deleted_project_is_skipped(worker, deployment, deleted):
     env = Env(worker, deployment=deployment, deleted=deleted)

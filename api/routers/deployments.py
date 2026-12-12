@@ -234,6 +234,13 @@ def cancel_deployment(request: Request, project_id: str, deployment_id: str, pro
                 raise HTTPException(status_code=409, detail="Deployment state changed before cancellation could complete")
         conn.commit()
 
+    # Tell an open deployment page right away (it refreshes on status events).
+    try:
+        _redis_client.publish(f"shipzen:status:{deployment_id}", json.dumps(
+            {"state": "Failed", "last_error": "Cancelled by user"}))
+    except Exception as e:
+        logger.warning(f"Failed to publish status to Redis: {e}")
+
     # Attempt to kill Kubernetes Job
     try:
         try:

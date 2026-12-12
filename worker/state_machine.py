@@ -49,11 +49,15 @@ class StateMachine:
                         SET state       = %s,
                             updated_at  = %s,
                             last_error  = %s
-                        WHERE deployment_id = %s;
+                        WHERE deployment_id = %s AND state <> 'Failed';
                     """, (new_state, datetime.now(timezone.utc), error_msg, deployment_id))
                     if cur.rowcount == 0:
-                        logger.warning(
-                            f"Deployment {deployment_id} not found in DB when transitioning to {new_state}")
+                        # Failed is final for the worker: the user cancelled it, or the
+                        # controller gave up on it. Moving on from there brought a
+                        # cancelled deploy back to life (and live) once its build finished.
+                        logger.info(f"Deployment {deployment_id} is gone or already Failed "
+                                    f"(cancelled?); not moving it to {new_state}")
+                        return
 
             # Publish state update to Redis
             try:

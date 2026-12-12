@@ -554,6 +554,13 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
         queue.ack_message(message_id)
         return
 
+    # Cancelled while it waited in the queue (or failed by the controller's sweep):
+    # building it anyway used to deploy it regardless.
+    if deployment and deployment.get("state") == DeploymentState.FAILED:
+        logger.info(f"Skipping deployment {deployment_id}: it was cancelled or failed before its build.")
+        queue.ack_message(message_id)
+        return
+
     # The API writes the deployment row and the queue message in one transaction,
     # so a missing row means the project was deleted since (deleting a project
     # removes its deployments). Building it anyway cloned the repo and ran a
