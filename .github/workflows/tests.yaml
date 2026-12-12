@@ -69,3 +69,61 @@ jobs:
         run: |
           terraform init -backend=false -input=false
           terraform validate
+
+  manifests:
+    # Renders every kustomization under infra/ the way ArgoCD does and checks
+    # the result against the Kubernetes API schemas, plus the published CRD
+    # schemas (Gateway API, Prometheus Operator, External Secrets, Kyverno,
+    # Argo CD, Envoy Gateway). A typo in a manifest then fails the pull
+    # request instead of the ArgoCD sync after merge.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Render every kustomization
+        run: |
+          set -euo pipefail
+          mkdir -p rendered
+          for dir in $(find infra -name kustomization.yaml -exec dirname {} \; | sort); do
+            out="rendered/$(echo "$dir" | tr / -).yaml"
+            echo "kubectl kustomize $dir -> $out"
+            kubectl kustomize "$dir" > "$out"
+          done
+
+      - name: Validate against the schemas (kubeconform)
+        run: |
+          docker run --rm -v "$PWD/rendered:/rendered:ro" ghcr.io/yannh/kubeconform:v0.7.0 \
+            -strict -summary -output text \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /rendered
+
+  config-scan:
+    # Trivy's misconfiguration checks on Terraform, Kubernetes manifests and
+    # Dockerfiles (for example a public bucket, a container running as root or
+    # a missing resource limit). Installed from the official release with its
+    # checksum verified, as in security-scan.yaml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Trivy
+        run: |
+          TRIVY_VERSION="0.69.3"
+          TRIVY_ARCHIVE="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sfL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${TRIVY_ARCHIVE}" \
+            -o "${TRIVY_ARCHIVE}"
+          curl -sfL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt" \
+            -o trivy_checksums.txt
+          grep " ${TRIVY_ARCHIVE}\$" trivy_checksums.txt | sha256sum --check
+          tar -xzf "${TRIVY_ARCHIVE}" trivy
+          sudo mv trivy /usr/local/bin/trivy
+          trivy --version
+
+      - name: Scan Terraform, manifests and Dockerfiles
+        run: |
+          trivy config --severity CRITICAL,HIGH --exit-code 0 --format table .
