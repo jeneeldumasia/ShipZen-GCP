@@ -1266,6 +1266,29 @@ def test_deploy_emails_go_to_owners_and_editors_who_want_them(env, monkeypatch):
     assert "aaaaaaa: Fix login" in text and "ghp_abcdefghijklmnopqrstuvwxyz0123456789" not in text
 
 
+def test_a_broken_preview_email_says_the_live_app_is_fine(env, monkeypatch):
+    from shipzen_common import notify
+    pid = _make_project(env)
+    _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state,
+                                     commit_sha, branch, kind, pr_number)
+            VALUES ('p1', %s, 'https://github.com/o/r', 'img', 1, 8080, 'Failed', %s, 'feature', 'preview', 7)""",
+         (pid, "b" * 40))
+    sent = []
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setattr(notify, "send_email", lambda to, subject, text, html: sent.append((subject, text)))
+    monkeypatch.setattr(notify, "_in_background", lambda fn, *args: fn(*args))
+    redis = MagicMock()
+    redis.set.return_value = True
+    conn = psycopg2.connect(os.environ["DATABASE_URL"])
+    try:
+        notify.notify_deployment(conn, redis, "p1", "failed", "build broke")
+        notify.notify_deployment(conn, redis, "p1", "down")
+    finally:
+        conn.close()
+    assert [s for s, _ in sent] == ["Demo preview for PR #7 failed to deploy", "Demo preview for PR #7 is down"]
+    assert all("live app is not affected" in text for _, text in sent)
+
+
 def test_no_resend_key_means_no_email(monkeypatch):
     from shipzen_common import notify
     monkeypatch.delenv("RESEND_API_KEY", raising=False)
