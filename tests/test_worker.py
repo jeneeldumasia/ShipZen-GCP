@@ -31,3 +31,26 @@ def test_update_state_uses_update():
         call_args = mock_cur.execute.call_args[0][0]
         assert "UPDATE deployments" in call_args
         assert "INSERT" not in call_args
+
+
+def test_update_state_never_moves_a_cancelled_deployment():
+    """A build that finishes (or breaks) after the user cancelled must not
+    bring the deployment back: no state change, no status event, no email."""
+    with patch('worker.state_machine.get_db_connection') as mock_get_conn, \
+            patch('worker.state_machine.notify_deployment') as notify:
+        mock_conn = MagicMock()
+        mock_get_conn.return_value.__enter__.return_value = mock_conn
+        mock_cur = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cur
+        mock_cur.rowcount = 0   # the row is already Failed, so the guarded UPDATE matched nothing
+
+        from worker.state_machine import StateMachine
+        sm = StateMachine()
+        sm._redis = MagicMock()
+        sm.update_state("deploy_123", "Deploying")
+        sm.update_state("deploy_123", "Failed", "Build failed")
+
+        sql = mock_cur.execute.call_args[0][0]
+        assert "state <> 'Failed'" in sql
+        sm._redis.publish.assert_not_called()
+        notify.assert_not_called()

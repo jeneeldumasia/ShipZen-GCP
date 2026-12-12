@@ -110,7 +110,8 @@ objects and GitOps file. Previews are never part of this.
   a different image, without rebuilding.
 
 **Restart** rolls the Deployment's pods. **Cancel** stops a queued or building
-deployment.
+deployment. Cancelled (Failed) is final for the worker: a queued message for it
+is dropped, and a build that finishes or breaks after the cancel leaves it as it is.
 
 ## Data
 
