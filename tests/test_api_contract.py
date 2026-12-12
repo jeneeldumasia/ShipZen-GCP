@@ -710,6 +710,32 @@ def test_first_github_deploy_binds_an_unbound_project(env):
     assert _sql("SELECT github_repo_id FROM projects WHERE id = %s", (pid,)) == [(2,)]
 
 
+def test_project_webhook_deploys_after_a_manual_deploy_without_dot_git(env):
+    """The UI deploys https://github.com/o/r; GitHub's push says https://github.com/o/r.git."""
+    pid = _make_project(env)
+    env.as_user("editor")
+    assert env.client.post(f"/projects/{pid}/deployments", json={"repo_url": "https://github.com/o/r"}).status_code == 202
+    _sql("UPDATE deployments SET state = 'Running' WHERE project_id = %s", (pid,))
+    (secret,) = _sql("SELECT webhook_secret FROM projects WHERE id = %s", (pid,))[0]
+    body = json.dumps({"ref": "refs/heads/main", "head_commit": {"id": "c" * 40, "message": "m"},
+                       "repository": {"id": 1, "clone_url": "https://github.com/O/R.git"}}).encode()
+    r = env.client.post(f"/webhooks/github/{pid}", content=body, headers={
+        "X-GitHub-Event": "push", "x-hub-signature-256": _signed(secret, body)})
+    assert r.status_code == 200 and r.json()["deployment_id"], r.text
+
+
+def test_github_app_push_finds_a_bound_project_whatever_its_url_looks_like(env, monkeypatch):
+    pid = _make_project(env)  # bound to repository id 1
+    _sql("UPDATE projects SET repo_url = 'https://github.com/O/R/' WHERE id = %s", (pid,))
+    monkeypatch.setenv("GITHUB_APP_WEBHOOK_SECRET", "app-secret")
+    body = json.dumps({"ref": "refs/heads/main", "head_commit": {"id": "d" * 40, "message": "m"},
+                       "repository": {"id": 1, "clone_url": "https://github.com/o/r.git",
+                                      "html_url": "https://github.com/o/r"}}).encode()
+    r = env.client.post("/webhooks/github-app", content=body, headers={
+        "X-GitHub-Event": "push", "x-hub-signature-256": _signed("app-secret", body)})
+    assert r.status_code == 200 and len(r.json()["deployment_ids"]) == 1, r.text
+
+
 def test_project_webhook_ignores_pushes_from_another_repo(env):
     pid = _make_project(env)  # bound to repo id 1
     (secret,) = _sql("SELECT webhook_secret FROM projects WHERE id = %s", (pid,))[0]
