@@ -9,6 +9,7 @@ removed, so it can only filter lines, not change the selector.
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 import httpx
@@ -90,18 +91,24 @@ def project_metrics(namespace: str, range_: str = "1h") -> dict:
     span, step = _RANGES[range_]
     end = int(time.time())
     start = end - span
-    series = {}
-    with httpx.Client(timeout=TIMEOUT) as client:
-        for name, query in metric_queries(namespace).items():
-            try:
-                r = client.get(f"{PROMETHEUS_URL}/api/v1/query_range",
-                               params={"query": query, "start": start, "end": end, "step": step})
-                r.raise_for_status()
-                result = r.json()["data"]["result"]
-            except Exception as e:
-                raise ObservabilityError(f"prometheus: {type(e).__name__}") from e
-            points = result[0]["values"] if result else []
-            series[name] = [[int(t), _num(v)] for t, v in points]
+    queries = metric_queries(namespace)
+
+    def fetch(client, query):
+        try:
+            r = client.get(f"{PROMETHEUS_URL}/api/v1/query_range",
+                           params={"query": query, "start": start, "end": end, "step": step})
+            r.raise_for_status()
+            result = r.json()["data"]["result"]
+        except Exception as e:
+            raise ObservabilityError(f"prometheus: {type(e).__name__}") from e
+        points = result[0]["values"] if result else []
+        return [[int(t), _num(v)] for t, v in points]
+
+    # The seven queries are independent: run them at once, so the metrics
+    # panel waits for the slowest one instead of the sum of all seven.
+    with httpx.Client(timeout=TIMEOUT) as client, ThreadPoolExecutor(max_workers=len(queries)) as pool:
+        futures = {name: pool.submit(fetch, client, query) for name, query in queries.items()}
+        series = {name: f.result() for name, f in futures.items()}
     return {"range": range_, "step": step, "start": start, "end": end, "series": series}
 
 
