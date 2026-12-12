@@ -240,7 +240,7 @@ export interface AuditLog {
 /** Who did it, as a person reads it: automated actors by what they are. */
 export function auditActor(e: Pick<AuditLog, "user_id" | "user_email">): string {
   if (e.user_id === "webhook" || e.user_id === "github-app") return "GitHub";
-  return e.user_email || "Someone";
+  return e.user_email || "A teammate";
 }
 
 /** One project audit entry as a short sentence (without the actor). */
@@ -264,6 +264,8 @@ export function describeAudit(e: Pick<AuditLog, "action" | "details">): string {
     case "APPLY_ENV": return "redeployed to apply variables";
     case "SET_SUBDOMAIN": return str("subdomain") ? `set the custom name ${str("subdomain")}` : "removed the custom name";
     case "SET_SCALING": return "changed the size and instances";
+    case "ADD_MEMBER": return `added ${str("email") || "a member"}${str("role") ? ` as ${str("role")}` : ""}`;
+    case "REMOVE_MEMBER": return `removed ${str("email") || "a member"}`;
     default: return e.action.toLowerCase().replace(/_/g, " ");
   }
 }

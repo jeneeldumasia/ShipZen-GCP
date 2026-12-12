@@ -23,8 +23,13 @@ def get_audit_logs(
     project_id: str,
     limit: int = Query(default=50, ge=1, le=500),
     project: dict = Depends(verify_project_access),
+    current_user: User = Depends(get_current_user),
 ):
-    """List audit log entries for a project, newest first, with who made each (email)."""
+    """List audit log entries for a project, newest first, with who made each (email).
+
+    Only owners and admins may list a project's members, so only they see
+    other people's emails here; editors and viewers see their own.
+    """
 
     try:
         with get_connection() as conn:
@@ -40,11 +45,18 @@ def get_audit_logs(
                     """,
                     (project_id, limit),
                 )
-                return [_serialize(dict(r)) for r in cur.fetchall()]
+                rows = [_serialize(dict(r)) for r in cur.fetchall()]
     except Exception as e:
         logger.error(f"Failed to fetch audit logs: {e}")
         raise HTTPException(
             status_code=500, detail="Failed to fetch audit logs")
+    if project.get("my_role") not in ("owner", "admin"):
+        for row in rows:
+            if row["user_id"] != current_user.user_id:
+                row["user_email"] = None
+            if isinstance(row.get("details"), dict) and "email" in row["details"]:
+                row["details"] = {k: v for k, v in row["details"].items() if k != "email"}
+    return rows
 
 
 @router.get("/audit", tags=["Audit"])
