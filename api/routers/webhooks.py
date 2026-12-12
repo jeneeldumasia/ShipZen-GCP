@@ -33,6 +33,19 @@ def _head_commit(payload: dict) -> tuple:
     return sha, message, author, url
 
 
+# Put one of these in a commit message to push without deploying, e.g. a docs
+# change. Only the pushed head commit counts, as with GitHub's own [skip ci].
+SKIP_DEPLOY_MARKERS = ("[skip deploy]", "[deploy skip]")
+
+
+def _skip_requested(payload: dict) -> bool:
+    message = ((payload.get("head_commit") or {}).get("message") or "").lower()
+    return any(marker in message for marker in SKIP_DEPLOY_MARKERS)
+
+
+_SKIPPED = {"message": "The commit message says [skip deploy], nothing to deploy"}
+
+
 def _same_repo(a: str, b: str) -> bool:
     """True when two repository URLs name the same repository.
 
@@ -94,6 +107,8 @@ async def github_webhook(request: Request, project_id: str):
     # Deleting a branch sends a push with no commit; there is nothing to build.
     if payload.get("deleted"):
         return JSONResponse(status_code=200, content={"message": "Branch deleted, nothing to deploy"})
+    if _skip_requested(payload):
+        return JSONResponse(status_code=200, content=_SKIPPED)
 
     # Only deploy if the pushed branch matches the project's configured branch
     ref = payload.get("ref", "")
@@ -185,6 +200,8 @@ async def github_app_webhook(request: Request):
     # Deleting a branch sends a push with no commit; there is nothing to build.
     if payload.get("deleted"):
         return JSONResponse(status_code=200, content={"message": "Branch deleted, nothing to deploy"})
+    if _skip_requested(payload):
+        return JSONResponse(status_code=200, content=_SKIPPED)
 
     # payload['repository']['clone_url'] gives https://github.com/owner/repo.git
     # payload['repository']['html_url'] gives https://github.com/owner/repo

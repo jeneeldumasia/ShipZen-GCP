@@ -755,6 +755,27 @@ def test_deleting_the_tracked_branch_deploys_nothing(env, monkeypatch):
     assert _sql("SELECT count(*) FROM pending_pushes WHERE project_id = %s", (pid,)) == [(0,)]
 
 
+@pytest.mark.parametrize("message", ["Fix typo in README [skip deploy]", "docs: tidy\n\n[Deploy Skip]"])
+def test_a_commit_can_ask_not_to_be_deployed(env, monkeypatch, message):
+    pid = _make_project(env)
+    _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state)
+            VALUES ('d1', %s, 'https://github.com/o/r.git', 'img', 1, 3000, 'Building')""", (pid,))
+    r = _push(env, pid, "c" * 40, message)
+    assert r.status_code == 200 and "skip deploy" in r.json()["message"]
+    monkeypatch.setenv("GITHUB_APP_WEBHOOK_SECRET", "app-secret")
+    body = json.dumps({"ref": "refs/heads/main", "head_commit": {"id": "c" * 40, "message": message},
+                       "repository": {"id": 1, "clone_url": "https://github.com/o/r.git",
+                                      "html_url": "https://github.com/o/r"}}).encode()
+    r = env.client.post("/webhooks/github-app", content=body, headers={
+        "X-GitHub-Event": "push", "x-hub-signature-256": _signed("app-secret", body)})
+    assert r.status_code == 200 and "skip deploy" in r.json()["message"]
+    # Neither a new deployment nor a push saved for after the running build.
+    assert _sql("SELECT count(*) FROM deployments WHERE project_id = %s", (pid,)) == [(1,)]
+    assert _sql("SELECT count(*) FROM pending_pushes WHERE project_id = %s", (pid,)) == [(0,)]
+    # Without the marker the same push is saved as usual.
+    assert _push(env, pid, "d" * 40, "skip the deploy step in tests").status_code == 202
+
+
 # ── Repository access and project binding ────────────────────────────────
 
 def test_project_creation_refuses_a_repo_the_user_cannot_read(env):
