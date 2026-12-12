@@ -80,12 +80,29 @@ resource "null_resource" "argocd_github_app" {
   depends_on = [helm_release.argocd]
 }
 
+# The image tag each platform service runs, read from infra/kustomization.yaml
+# (Build and Push writes it there). The ArgoCD Application below overrides the
+# image names to add the registry path, and that override drops newTag from the
+# kustomization, so the tag has to be in the override too. Before this the
+# override had no tag and pods ran :latest, which can't be pushed more than once
+# now that shipzen-platform's tags are immutable.
+locals {
+  platform_image_tags = {
+    for image in yamldecode(file("${path.module}/../infra/kustomization.yaml")).images :
+    image.name => image.newTag
+  }
+  platform_registry = "us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform"
+}
+
 resource "null_resource" "argocd_apps" {
-  # Trigger re-application only when the cluster or the app source path changes.
+  # Re-apply when the cluster, the app source path or the pinned image tags change.
   # Previously used timestamp() which caused unnecessary forced syncs on every apply.
   triggers = {
     cluster_name = google_container_cluster.primary.name
     app_source   = "https://github.com/jeneeldumasia/ShipZen-GCP.git@HEAD:infra"
+    # Re-apply when the pinned tags change, so the Application never falls back
+    # to an older tag than the one committed.
+    image_tags = jsonencode(local.platform_image_tags)
   }
   provisioner "local-exec" {
     command = <<EOT
@@ -104,10 +121,10 @@ spec:
     path: infra
     kustomize:
       images:
-        - shipzen-api=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/api
-        - shipzen-controller=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/controller
-        - shipzen-worker=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/worker
-        - shipzen-ui=us-central1-docker.pkg.dev/${var.gcp_project}/shipzen-platform/ui
+        - shipzen-api=${local.platform_registry}/api:${local.platform_image_tags["shipzen-api"]}
+        - shipzen-controller=${local.platform_registry}/controller:${local.platform_image_tags["shipzen-controller"]}
+        - shipzen-worker=${local.platform_registry}/worker:${local.platform_image_tags["shipzen-worker"]}
+        - shipzen-ui=${local.platform_registry}/ui:${local.platform_image_tags["shipzen-ui"]}
   destination:
     server: https://kubernetes.default.svc
     namespace: shipzen-system
