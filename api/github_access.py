@@ -161,6 +161,9 @@ def download_snapshot(user, repo_url: str, branch: str, dest: str) -> None:
                           headers=_github_headers(user), timeout=60, follow_redirects=True) as resp:
             if resp.status_code in (403, 404):
                 raise _not_found(owner, repo)
+            if resp.status_code == 401:
+                # Same answer as the other calls: an expired sign-in isn't "try again".
+                raise HTTPException(status_code=401, detail="GitHub token is invalid or expired. Sign in again.")
             if resp.status_code != 200:
                 raise HTTPException(status_code=503, detail=f"GitHub returned {resp.status_code}; try again.")
             for chunk in resp.iter_bytes():
