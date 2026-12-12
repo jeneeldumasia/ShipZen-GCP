@@ -27,6 +27,7 @@ spec:
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           lifecycle:
@@ -111,3 +112,13 @@ spec:
               port: 8081
             failureThreshold: 30
             periodSeconds: 10
+          # The root filesystem is read-only. The controller writes nothing to
+          # disk (manifests go to the tenants repo through the GitHub API); /tmp
+          # is there for libraries that need a temp file.
+          volumeMounts:
+            - mountPath: /tmp
+              name: tmp-vol
+      volumes:
+        - name: tmp-vol
+          emptyDir:
+            sizeLimit: 64Mi

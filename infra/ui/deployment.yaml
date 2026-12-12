@@ -26,6 +26,7 @@ spec:
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           lifecycle:
@@ -92,3 +93,17 @@ spec:
               port: 3000
             failureThreshold: 30
             periodSeconds: 10
+          # The root filesystem is read-only. Next.js writes optimised images to
+          # .next/cache, and Node may use /tmp; both get a small scratch volume.
+          volumeMounts:
+            - mountPath: /tmp
+              name: tmp-vol
+            - mountPath: /app/.next/cache
+              name: next-cache
+      volumes:
+        - name: tmp-vol
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: next-cache
+          emptyDir:
+            sizeLimit: 256Mi

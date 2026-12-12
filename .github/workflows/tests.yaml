@@ -126,5 +126,5 @@ jobs:
 
       - name: Scan Terraform, manifests and Dockerfiles
         run: |
-          # Accepted findings, each with its reason, are in .trivyignore.
-          trivy config --severity CRITICAL,HIGH --exit-code 1 --ignorefile .trivyignore --format table .
+          # Accepted findings, each with its reason, are in .trivyignore.yaml.
+          trivy config --severity CRITICAL,HIGH --exit-code 1 --ignorefile .trivyignore.yaml --format table .
