@@ -146,6 +146,34 @@ def test_a_new_release_with_ready_pods_goes_live(caplog):
     s.announce.assert_not_called()
 
 
+def test_a_release_cancelled_during_the_sweep_does_not_go_live(caplog):
+    s = Sweep([row("old"), row("new", state="Deploying")], live="old")
+    s.running_in_k8s("old")
+    s.running_in_k8s("new", ready=1)
+    s.cur.rowcount = 0   # the guarded UPDATE found it Failed: cancelled after the sweep read it
+    s.run(caplog)
+    sql = [c.args for c in s.cur.execute.call_args_list]
+    assert any("AND state IN ('Deploying', 'Verifying')" in q for q, *_ in sql)
+    assert not any(q.startswith("UPDATE projects SET live_deployment_id") for q, *_ in sql)
+    s.notify.assert_not_called()
+    s.redis.publish.assert_not_called()
+
+
+@pytest.mark.parametrize("state, ready, minutes_ago, sweeps", [
+    ("Deploying", 0, 6, 1),   # timed out
+    ("Running", 0, 0, 2),     # crash loop
+])
+def test_a_release_that_changed_during_the_sweep_is_not_marked_failed(caplog, state, ready, minutes_ago, sweeps):
+    s = Sweep([row("d1", state=state, minutes_ago=minutes_ago)])
+    s.running_in_k8s("d1", ready=ready)
+    s.cur.rowcount = 0
+    for _ in range(sweeps):
+        s.run(caplog)
+    assert s.states_set()          # it tried, with a guard on the state it read
+    s.notify.assert_not_called()
+    s.redis.publish.assert_not_called()
+
+
 def test_a_preview_with_ready_pods_replaces_the_pull_requests_last_preview(caplog):
     s = Sweep([row("prev", kind="preview", pr_number=7),
                row("pr", state="Deploying", kind="preview", pr_number=7)], live=None)

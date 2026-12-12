@@ -1063,9 +1063,12 @@ def reconcile_deployments(conn, cur, project, global_deps, global_svcs, global_r
                             logger.warning(
                                 f"Drift: Deployment {d_id} is failing in K8s (CrashLoopBackOff).")
                             cur.execute(
-                                "UPDATE deployments SET state = %s, last_error = %s WHERE deployment_id = %s;",
+                                "UPDATE deployments SET state = %s, last_error = %s WHERE deployment_id = %s "
+                                "AND state = 'Running';",
                                 ('Failed', 'Kubernetes Deployment Failed/CrashLoopBackOff', d_id)
                             )
+                            if cur.rowcount == 0:
+                                continue  # changed since this sweep read it
                             conn.commit()
                             notify_deployment(conn, _redis_client, d_id, "down",
                                               "The app's instances keep crashing. Check the logs on the deployment page.")
@@ -1083,9 +1086,12 @@ def reconcile_deployments(conn, cur, project, global_deps, global_svcs, global_r
                             shipzen_drift_total.inc()
                             logger.warning(f"Drift: Deployment {d_id} timed out in {db_dep['state']} state.")
                             cur.execute(
-                                "UPDATE deployments SET state = %s, last_error = %s WHERE deployment_id = %s;",
+                                "UPDATE deployments SET state = %s, last_error = %s WHERE deployment_id = %s "
+                                "AND state IN ('Deploying', 'Verifying');",
                                 ('Failed', 'Deployment timed out / CrashLoopBackOff', d_id)
                             )
+                            if cur.rowcount == 0:
+                                continue  # cancelled or changed since this sweep read it
                             conn.commit()
                             notify_deployment(conn, _redis_client, d_id, "failed",
                                               "The new release didn't become ready within 5 minutes "
@@ -1099,10 +1105,17 @@ def reconcile_deployments(conn, cur, project, global_deps, global_svcs, global_r
                         _deployment_failures.pop(d_id, None)
                         logger.info(
                             f"Deployment {d_id} is now Running (Ready Replicas: {ready_replicas})")
+                        # Only from where this sweep saw it: a deploy cancelled since
+                        # (now Failed) must not go live, or overwrite its cancellation.
                         cur.execute(
-                            "UPDATE deployments SET state = %s, last_error = NULL WHERE deployment_id = %s;",
+                            "UPDATE deployments SET state = %s, last_error = NULL WHERE deployment_id = %s "
+                            "AND state IN ('Deploying', 'Verifying');",
                             ('Running', d_id)
                         )
+                        if cur.rowcount == 0:
+                            logger.info(f"Deployment {d_id} changed (cancelled?) since this sweep read it; "
+                                        "not making it live.")
+                            continue
                         if (db_dep.get('kind') or 'production') == 'preview':
                             # A pull request preview never becomes the live release;
                             # it replaces the PR's previous preview instead.
