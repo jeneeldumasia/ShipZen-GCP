@@ -1,9 +1,9 @@
 terraform {
-  cloud {
-    organization = "jeneel-shipzen"
-    workspaces {
-      name = "ShipZen-GCP"
-    }
+  # State lives in a GCS bucket in the project (gs://<project>-shipzen-tfstate),
+  # created by scripts/terraform-init.sh, which passes the bucket name. Until
+  # 2026-12 it was in HCP Terraform; see docs/decisions.md.
+  backend "gcs" {
+    prefix = "shipzen-platform"
   }
   required_providers {
     google = {

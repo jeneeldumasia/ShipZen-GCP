@@ -74,7 +74,7 @@ failed builds also land in a dead-letter queue. The full picture is in [docs/arc
 | Runtime | GKE (Dataplane V2), Envoy Gateway (Gateway API), Cloudflare |
 | Build | Kaniko, Nixpacks, gVisor |
 | Data | Cloud SQL Postgres, Redis Streams, GCS, Artifact Registry, Secret Manager |
-| Delivery | GitHub Actions, Terraform + HCP Terraform, ArgoCD |
+| Delivery | GitHub Actions, Terraform (state in GCS), ArgoCD |
 | Platform | External Secrets, Kyverno, ExternalDNS, Velero |
 | Observability | Prometheus, Grafana, Loki, Alertmanager |
 

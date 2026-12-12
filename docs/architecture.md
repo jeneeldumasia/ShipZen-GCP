@@ -177,8 +177,8 @@ and editors can change things and viewers can read. More in
 
 ## Infrastructure
 
-All of it is Terraform in `terraform/` (state in HCP Terraform, org
-`jeneel-shipzen`, workspace `ShipZen-GCP`, local execution) and is applied by
+All of it is Terraform in `terraform/` (state in the GCS bucket
+`<project>-shipzen-tfstate`, prefix `shipzen-platform`) and is applied by
 GitHub Actions:
 
 - VPC `shipzen-vpc` with Cloud NAT and private services access for Cloud SQL

@@ -26,6 +26,7 @@ are kept where the lesson still applies.
 | Pods kept running `:latest` after merges | The ArgoCD image override dropped the tag | Build and Push pins `sha-<commit>` in `infra/kustomization.yaml` |
 | ArgoCD stuck retrying an old sync after a rollout | A sync with the new probes but the old image | Build and Push terminates a stuck operation and starts a fresh sync (#14) |
 | Old namespaces reappeared in ArgoCD | Tenant folders outlived their projects; no cascade delete | ApplicationSet finalizer and controller orphan cleanup |
+| Deploy Platform Infra failed at `terraform init`: discovery document timed out | HashiCorp suspended HCP Terraform after a breach (2026-12-09), so the state backend was unreachable | State moved to a GCS bucket in the project; the adopt step imports anything left over |
 | Apply failed with dozens of `409 already exists` | State from a killed run never reached HCP Terraform | `scripts/adopt-orphaned-resources.sh` imports them before plan |
 | Superseded releases shown as CrashLoopBackOff | Releases scaled to 0 were checked like live ones | Skip the crash check when replicas is 0 |
 

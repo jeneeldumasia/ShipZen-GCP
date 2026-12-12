@@ -75,7 +75,7 @@ Write-Host "=============================================" -ForegroundColor Mage
 Write-Host ""
 Set-Location terraform
 
-terraform init
+terraform init -backend-config="bucket=$ProjectId-shipzen-tfstate"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: Terraform init failed" -ForegroundColor Red
     exit 1
