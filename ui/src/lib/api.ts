@@ -122,6 +122,8 @@ export interface Project {
   max_instances?: number;
   // A push that arrived during a deployment; it deploys when that one finishes.
   pending_push?: { commit_sha: string | null; commit_message: string | null; received_at: string } | null;
+  // Counts over every deployment (the list itself is paged).
+  deployment_counts?: { total: number; running: number; failed: number; active: number };
 }
 
 export type InstanceSize = "small" | "medium" | "large";
@@ -141,6 +143,14 @@ export function canWrite(role?: ProjectRole): boolean {
 /** Only owners and admins may delete a project or manage its members. */
 export function canManage(role?: ProjectRole): boolean {
   return role === "owner" || role === "admin";
+}
+
+/** Deployments per page of a project's list (the API's default page size). */
+export const DEPLOYMENTS_PAGE_SIZE = 20;
+
+/** The API's keyset cursor for the page after this deployment. */
+export function deploymentCursor(d: Pick<Deployment, "updated_at" | "deployment_id">): string {
+  return `${d.updated_at}|${d.deployment_id}`;
 }
 
 /** The release hostname slug, exactly as the controller builds it (_k8s_slug). */
@@ -299,8 +309,10 @@ export const api = {
   },
 
   deployments: {
-    list: (projectId: string) =>
-      request<Deployment[]>(`/projects/${projectId}/deployments`),
+    /** One page, newest first; pass deploymentCursor(last) to get the next. */
+    list: (projectId: string, cursor?: string) =>
+      request<Deployment[]>(`/projects/${projectId}/deployments` +
+        (cursor ? `?cursor=${encodeURIComponent(cursor)}` : "")),
     get: (projectId: string, deploymentId: string) =>
       request<Deployment>(`/projects/${projectId}/deployments/${deploymentId}`),
     create: (
