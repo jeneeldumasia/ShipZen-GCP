@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  ApiError, auditActor, projectAppUrl, releaseUrl, rollbackQuestion, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
+  ApiError, apiErrorMessage, auditActor, projectAppUrl, releaseUrl, rollbackQuestion, pageNumber, shownState, canManage, canWrite, describeAudit, isNotFound, k8sSlug, needsAttention, projectHeadline,
 } from "./api.ts";
 
 const fixture = JSON.parse(
@@ -119,4 +119,18 @@ test("your own activity reads as You", () => {
   assert.equal(auditActor({ user_id: "u1", user_email: "a@example.com" }, "u1"), "You");
   assert.equal(auditActor({ user_id: "u2", user_email: "b@example.com" }, "u1"), "b@example.com");
   assert.equal(auditActor({ user_id: "github-app", user_email: null }, "github-app"), "GitHub");
+});
+
+test("a failed call reads as a sentence, whatever the API sent", () => {
+  assert.equal(apiErrorMessage(404, { detail: "Project not found" }), "Project not found");
+  // A rejected body: FastAPI sends a list. This used to show "[object Object]".
+  assert.equal(apiErrorMessage(422, { detail: [{ type: "value_error", loc: ["body", "key"],
+    msg: "Value error, key must be a valid env var name" }] }), "key must be a valid env var name");
+  assert.equal(apiErrorMessage(422, { detail: [{ type: "missing", loc: ["body", "port"], msg: "Field required" }] }),
+    "port: Field required");
+  assert.equal(apiErrorMessage(429, { error: "Rate limit exceeded: 20 per 1 minute" }),
+    "Too many requests. Wait a minute and try again.");
+  assert.match(apiErrorMessage(502, null), /isn't answering right now \(HTTP 502\)/);
+  assert.equal(apiErrorMessage(500, null), "HTTP 500");
+  assert.equal(apiErrorMessage(400, { message: "bad" }), "bad");
 });
