@@ -2,18 +2,9 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { FolderGit2 } from "lucide-react";
 import Link from "next/link";
-import { getBaseUrl, type Project } from "@/lib/api";
+import { api } from "@/lib/api";
 
 export const metadata = { title: "All projects" };
-
-async function getGlobalProjects(token: string): Promise<Project[]> {
-  const res = await fetch(`${getBaseUrl()}/projects`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store"
-  });
-  if (!res.ok) return [];
-  return res.json();
-}
 
 const statusClass: Record<string, string> = {
   Ready: "bg-green-500/15 text-green-600 dark:text-green-400",
@@ -24,7 +15,7 @@ export default async function AdminProjectsPage() {
   const session = await auth();
   if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
 
-  const projects = await getGlobalProjects((session as { accessToken?: string }).accessToken as string);
+  const projects = await api.projects.list();
 
   return (
     <div className="space-y-6">

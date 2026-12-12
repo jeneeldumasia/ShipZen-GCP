@@ -2,25 +2,16 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Shield, ShieldAlert, User as UserIcon } from "lucide-react";
-import { getBaseUrl, type AdminUser } from "@/lib/api";
+import { api, getBaseUrl } from "@/lib/api";
 import { SuspendButton } from "./SuspendButton";
 
 export const metadata = { title: "Users" };
-
-async function getUsers(token: string): Promise<AdminUser[]> {
-  const res = await fetch(`${getBaseUrl()}/admin/users`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store"
-  });
-  if (!res.ok) return [];
-  return res.json();
-}
 
 export default async function AdminUsersPage() {
   const session = await auth();
   if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
 
-  const users = await getUsers((session as { accessToken?: string }).accessToken as string);
+  const users = await api.admin.users();
 
   async function promoteUser(formData: FormData) {
     "use server";
@@ -28,7 +19,7 @@ export default async function AdminUsersPage() {
     const role = formData.get("role") as string;
     
     // Server action to promote/demote
-    await fetch(`${getBaseUrl()}/admin/users/${userId}/role`, {
+    const res = await fetch(`${getBaseUrl()}/admin/users/${userId}/role`, {
       method: "PUT",
       headers: { 
         "Content-Type": "application/json",
@@ -36,6 +27,8 @@ export default async function AdminUsersPage() {
       },
       body: JSON.stringify({ role })
     });
+    // Shown by the admin error page, so a refused change isn't mistaken for a done one.
+    if (!res.ok) throw new Error(`Changing the role failed (HTTP ${res.status})`);
     
     revalidatePath("/admin/users");
   }
