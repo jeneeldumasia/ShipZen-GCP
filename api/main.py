@@ -21,7 +21,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address  # noqa: F401 (tests patch it on main)
 
-from background import cache_eviction_listener, outbox_relay
+from background import cache_eviction_listener, outbox_relay, pending_push_starter
 from database import get_connection, init_db
 from platform_clients import _aioredis_client, _redis_client
 from ratelimit import limiter
@@ -49,9 +49,11 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(asyncio.to_thread(_bootstrap_secrets))
     task = asyncio.create_task(outbox_relay())
     evict_task = asyncio.create_task(cache_eviction_listener())
+    push_task = asyncio.create_task(pending_push_starter())
     yield
     task.cancel()
     evict_task.cancel()
+    push_task.cancel()
     try:
         await task
     except asyncio.CancelledError:

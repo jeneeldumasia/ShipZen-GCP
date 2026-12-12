@@ -120,6 +120,8 @@ export interface Project {
   instance_size?: InstanceSize;
   min_instances?: number;
   max_instances?: number;
+  // A push that arrived during a deployment; it deploys when that one finishes.
+  pending_push?: { commit_sha: string | null; commit_message: string | null; received_at: string } | null;
 }
 
 export type InstanceSize = "small" | "medium" | "large";

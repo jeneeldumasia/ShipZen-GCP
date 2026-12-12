@@ -822,6 +822,121 @@ def test_push_webhook_records_the_pushed_commit(env):
                 "WHERE project_id = %s", (pid,)) == [("a" * 40, "Fix login", "Jeneel", "push", "main")]
 
 
+def _push(env, pid, sha, message="change"):
+    (secret,) = _sql("SELECT webhook_secret FROM projects WHERE id = %s", (pid,))[0]
+    body = json.dumps({
+        "ref": "refs/heads/main",
+        "repository": {"id": 1, "clone_url": "https://github.com/o/r.git"},
+        "head_commit": {"id": sha, "message": message, "author": {"name": "Jeneel"}},
+    }).encode()
+    return env.client.post(f"/webhooks/github/{pid}", content=body,
+                           headers={"X-GitHub-Event": "push", "x-hub-signature-256": _signed(secret, body)})
+
+
+def _deploys(pid):
+    return _sql("SELECT state, commit_sha FROM deployments WHERE project_id = %s ORDER BY created_at", (pid,))
+
+
+def test_a_push_during_a_build_deploys_when_the_build_finishes(env):
+    pid = _make_project(env)
+    assert _push(env, pid, "a" * 40).status_code == 200
+    _sql("UPDATE deployments SET state = 'Building' WHERE project_id = %s", (pid,))
+
+    # Two more pushes while it builds: the newest one is kept, nothing is dropped.
+    for sha in ("b" * 40, "c" * 40):
+        r = _push(env, pid, sha, message=f"commit {sha[0]}")
+        assert r.status_code == 202 and "when the current deployment finishes" in r.json()["message"]
+    assert _deploys(pid) == [("Building", "a" * 40)]
+    assert _sql("SELECT commit_sha, commit_message FROM pending_pushes WHERE project_id = %s", (pid,)) == [
+        ("c" * 40, "commit c")]
+    env.as_user("viewer")
+    waiting = env.client.get(f"/projects/{pid}").json()["pending_push"]
+    assert (waiting["commit_sha"], waiting["commit_message"]) == ("c" * 40, "commit c")
+
+    start = _find("start_pending_pushes_once")
+    assert start() == 0  # still building
+    _sql("UPDATE deployments SET state = 'Running' WHERE project_id = %s", (pid,))
+    assert start() == 1
+    assert _deploys(pid) == [("Running", "a" * 40), ("Queued", "c" * 40)]
+    assert _sql("SELECT count(*) FROM pending_pushes") == [(0,)]
+    assert _sql("SELECT count(*) FROM outbox_events") == [(2,)]
+    assert start() == 0
+    assert env.client.get(f"/projects/{pid}").json()["pending_push"] is None
+
+
+def test_a_push_while_the_deploy_is_still_queued_joins_it(env):
+    pid = _make_project(env)
+    _push(env, pid, "a" * 40)
+    # The worker hasn't cloned yet, so the queued build will include this push.
+    r = _push(env, pid, "b" * 40, message="newer")
+    assert r.status_code == 202 and "queued deployment will include" in r.json()["message"]
+    assert _sql("SELECT state, commit_sha, commit_message FROM deployments WHERE project_id = %s", (pid,)) == [
+        ("Queued", "b" * 40, "newer")]
+    assert _sql("SELECT count(*) FROM pending_pushes") == [(0,)]
+
+
+def test_a_redelivered_push_is_not_saved_again(env):
+    pid = _make_project(env)
+    _push(env, pid, "a" * 40)
+    _sql("UPDATE deployments SET state = 'Building' WHERE project_id = %s", (pid,))
+    r = _push(env, pid, "a" * 40)
+    assert r.status_code == 202 and "already deploying" in r.json()["message"]
+    assert _sql("SELECT count(*) FROM pending_pushes") == [(0,)]
+
+
+def test_two_pushes_at_the_same_moment_dont_fail(env):
+    pid = _make_project(env)
+    _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state, commit_sha)
+            VALUES ('d1', %s, 'https://github.com/o/r.git', 'img', 1, 8080, 'Building', %s)""", (pid, "a" * 40))
+    # The other delivery's deployment wasn't visible when this one looked.
+    real = _find("handle_push_while_in_flight")
+    calls = []
+
+    def first_sees_nothing(*args):
+        calls.append(1)
+        return None if len(calls) == 1 else real(*args)
+
+    env.stubs.set("handle_push_while_in_flight", first_sees_nothing)
+    r = _push(env, pid, "b" * 40)
+    assert r.status_code == 202 and "when the current deployment finishes" in r.json()["message"]
+    assert _sql("SELECT commit_sha FROM pending_pushes WHERE project_id = %s", (pid,)) == [("b" * 40,)]
+    assert _sql("SELECT count(*) FROM deployments") == [(1,)]
+
+
+def test_saved_pushes_follow_deploy_limits_and_deleted_projects(env):
+    paused, gone = _make_project(env, name="Paused"), _make_project(env, name="Gone")
+    for pid in (paused, gone):
+        _push(env, pid, "a" * 40)
+        _sql("UPDATE deployments SET state = 'Building' WHERE project_id = %s", (pid,))
+        _push(env, pid, "b" * 40)
+    assert _sql("SELECT count(*) FROM pending_pushes") == [(2,)]
+    _sql("UPDATE deployments SET state = 'Failed'")
+    _sql("UPDATE projects SET deleted_at = NOW() WHERE id = %s", (gone,))
+    _sql("INSERT INTO platform_settings (key, value) VALUES ('deploy_freeze', '{\"paused\": true}')")
+
+    assert _find("start_pending_pushes_once")() == 0
+    assert _sql("SELECT count(*) FROM pending_pushes") == [(0,)]
+    assert _sql("SELECT count(*) FROM deployments WHERE state = 'Queued'") == [(0,)]
+
+
+def test_github_app_push_during_a_build_is_saved(env, monkeypatch):
+    pid = _make_project(env)
+    _sql("""INSERT INTO deployments (deployment_id, project_id, repo_url, image_uri, replicas, port, state, commit_sha)
+            VALUES ('d1', %s, 'https://github.com/o/r.git', 'img', 1, 3000, 'Deploying', %s)""", (pid, "a" * 40))
+    monkeypatch.setenv("GITHUB_APP_WEBHOOK_SECRET", "app-secret")
+    body = json.dumps({"ref": "refs/heads/main", "head_commit": {"id": "b" * 40, "message": "m"},
+                       "repository": {"id": 1, "clone_url": "https://github.com/o/r.git",
+                                      "html_url": "https://github.com/o/r"}}).encode()
+    r = env.client.post("/webhooks/github-app", content=body, headers={
+        "X-GitHub-Event": "push", "x-hub-signature-256": _signed("app-secret", body)})
+    assert r.status_code == 200 and r.json()["deployment_ids"] == []
+    assert _sql("SELECT commit_sha FROM pending_pushes WHERE project_id = %s", (pid,)) == [("b" * 40,)]
+    _sql("UPDATE deployments SET state = 'Running'")
+    assert _find("start_pending_pushes_once")() == 1
+    assert _sql("SELECT port, commit_sha, triggered_by FROM deployments WHERE state = 'Queued'") == [
+        (3000, "b" * 40, "push")]
+
+
 def test_apply_env_needs_a_running_release(env):
     pid = _make_project(env)
     env.as_user("viewer")

@@ -186,8 +186,15 @@ def list_projects(
 @router.get("/projects/{project_id}", tags=["Projects"])
 @limiter.limit("100/minute")
 def get_project(request: Request, project_id: str, project: dict = Depends(verify_project_access)):
-    """Get a single project by ID."""
-    return _serialize(project)
+    """Get a single project by ID, with any push waiting for the current deployment."""
+    out = _serialize(project)
+    with get_connection() as conn:
+        with conn.cursor(cursor_factory=DictCursor) as cur:
+            cur.execute("SELECT commit_sha, commit_message, received_at FROM pending_pushes "
+                        "WHERE project_id = %s;", (project_id,))
+            row = cur.fetchone()
+    out["pending_push"] = _serialize(dict(row)) if row else None
+    return out
 
 
 class SetSubdomainRequest(BaseModel):

@@ -111,7 +111,9 @@ deployment.
 Postgres tables: `users`, `projects`, `project_members` (owner / editor / viewer),
 `deployments`, `builds`, `audit_logs` (append-only), `user_invitations` (who an admin let in, see [security.md](security.md)), and `outbox_events`, which
 the API relays to Redis so a deploy is never queued without being recorded (or
-the reverse). The schema lives in numbered migrations, `api/migrations/NNNN_*.sql`,
+the reverse). `pending_pushes` holds, per project, the newest push that arrived
+while a release was already building; the API deploys it once that one finishes
+(`api/pushes.py`). The schema lives in numbered migrations, `api/migrations/NNNN_*.sql`,
 which the API applies at startup (`api/migrate.py`, recorded in `schema_migrations`,
 serialised with an advisory lock). To change it, add the next numbered file; never
 edit one that has been applied.
