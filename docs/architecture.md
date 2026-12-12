@@ -97,6 +97,12 @@ marked Running. Then the controller makes it the project's live release
 previous release keeps running for `RELEASE_GRACE_MINUTES` (10) before it's scaled
 to 0. That means no gap while the route switches.
 
+A release scaled to 0 stays `Running` in the database, with its Deployment,
+Service and route kept, as a rollback target: the UI shows it as **Standby**.
+The newest `KEEP_RELEASES` (3) such releases are kept; older ones become
+`Superseded`, and the controller's orphan cleanup removes their Kubernetes
+objects and GitOps file. Previews are never part of this.
+
 **Rollback:**
 - **Within the grace period:** instant. The previous release is still running, so
   rollback just makes it live again.
