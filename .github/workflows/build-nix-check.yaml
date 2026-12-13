@@ -44,7 +44,7 @@ jobs:
           base = {"runAsUser": 0, "allowPrivilegeEscalation": False, "seccompProfile": {"type": "RuntimeDefault"}}
           variants = {
               "trimmed": dict(base, capabilities={"drop": ["ALL"], "add": caps}),
-              "trimmed-plus-mknod-netraw": dict(base, capabilities={"drop": ["ALL"], "add": caps + ["MKNOD", "NET_RAW"]}),
+              "trimmed-plus-mknod": dict(base, capabilities={"drop": ["ALL"], "add": caps + ["MKNOD"]}),
               "runtime-default": dict(base),
               "default-privesc-allowed": {"runAsUser": 0, "seccompProfile": {"type": "RuntimeDefault"}},
           }
@@ -64,7 +64,7 @@ jobs:
               json.dump(pod, open(f"/tmp/pod-{name}.json", "w"))
           PY
           kubectl delete pod -n shipzen-build -l app=nix-check --ignore-not-found --wait=true >/dev/null
-          for f in /tmp/pod-*.json; do kubectl apply -f "$f"; done
+          for f in /tmp/pod-*.json; do kubectl apply -f "$f" || true; done
           for i in $(seq 1 120); do
             left=$(kubectl get pods -n shipzen-build -l app=nix-check -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cv -E "Succeeded|Failed")
             [ "$left" = 0 ] && break
