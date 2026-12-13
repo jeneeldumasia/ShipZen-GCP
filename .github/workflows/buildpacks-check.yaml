@@ -1,0 +1,97 @@
+name: Buildpacks Check
+
+# Can Cloud Native Buildpacks (Paketo) build apps on the gVisor build pool?
+# Runs the buildpacks detect and build phases, as an unprivileged user, on
+# some of Railpack's public examples in throwaway pods. Nothing is exported or
+# pushed, and nothing from a tenant is used.
+
+on:
+  workflow_dispatch:
+    inputs:
+      examples:
+        description: Railpack examples to build, each optionally with buildpack env as example:KEY=VAL,KEY=VAL (space-separated)
+        default: "node-npm python-flask go-mod staticfile-index:BP_WEB_SERVER=nginx,BP_WEB_SERVER_ROOT=."
+      builder:
+        description: Buildpacks builder image
+        default: "paketobuildpacks/builder-jammy-base:latest"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: 'gke-gcloud-auth-plugin'
+
+      - name: Configure kubectl
+        run: gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Build the examples
+        env:
+          EXAMPLES: ${{ inputs.examples }}
+          BUILDER: ${{ inputs.builder }}
+        run: |
+          for e in $EXAMPLES; do [[ "$e" =~ ^[a-z0-9-]+(:[A-Z_]+=[A-Za-z0-9._/-]*(,[A-Z_]+=[A-Za-z0-9._/-]*)*)?$ ]] || { echo "::error::Bad example"; exit 1; }; done
+          [[ "$BUILDER" =~ ^[a-z0-9./_-]+:[A-Za-z0-9._-]+$ ]] || { echo "::error::Bad builder"; exit 1; }
+          python3 - <<'PY'
+          import json, os, re
+          src = open("worker/builder.py").read()
+          clone_image = re.search(r'GIT_CLONE_IMAGE", "([^"]+)', src).group(1)
+          unpriv = {"runAsUser": 1000, "runAsGroup": 1000, "runAsNonRoot": True, "allowPrivilegeEscalation": False,
+                    "capabilities": {"drop": ["ALL"]}, "seccompProfile": {"type": "RuntimeDefault"}}
+          clone = "git clone -q --depth 1 https://github.com/railwayapp/railpack.git /workspace/src && echo cloned"
+          for i, item in enumerate(os.environ["EXAMPLES"].split(), 1):
+              ex, _, bp_env = item.partition(":")
+              env = [{"name": "EXAMPLE", "value": ex}, {"name": "BP_ENV", "value": bp_env.replace(",", " ")},
+                     {"name": "HOME", "value": "/workspace/home"}, {"name": "CNB_PLATFORM_API", "value": "0.12"}]
+              pod = {"apiVersion": "v1", "kind": "Pod",
+                     "metadata": {"name": f"buildpacks-check-{i}", "namespace": "shipzen-build", "labels": {"app": "buildpacks-check"},
+                                  "annotations": {"example": item}},
+                     "spec": {"runtimeClassName": "gvisor", "restartPolicy": "Never", "automountServiceAccountToken": False,
+                              "serviceAccountName": "shipzen-builder-sa",
+                              "nodeSelector": {"shipzen.jeneeldumasia.codes/node-type": "builder"},
+                              "tolerations": [{"key": "shipzen.jeneeldumasia.codes/dedicated", "operator": "Equal",
+                                               "value": "builder", "effect": "NoSchedule"}],
+                              "initContainers": [{
+                                  "name": "clone", "image": clone_image, "command": ["/bin/sh", "-c", clone],
+                                  "resources": {"requests": {"cpu": "250m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "1Gi"}},
+                                  "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"}],
+                                  "securityContext": unpriv}],
+                              "containers": [{
+                                  "name": "buildpacks", "image": os.environ["BUILDER"],
+                                  "command": ["/bin/bash", "-c", open("scripts/buildpacks-check.sh").read()],
+                                  "env": env,
+                                  "resources": {"requests": {"cpu": "1", "memory": "2Gi"}, "limits": {"cpu": "2", "memory": "4Gi"}},
+                                  "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"}],
+                                  "securityContext": unpriv}],
+                              "volumes": [{"name": "workspace", "emptyDir": {}}]}}
+              json.dump(pod, open(f"/tmp/pod-{i}.json", "w"))
+          PY
+          kubectl delete pod -n shipzen-build -l app=buildpacks-check --ignore-not-found --wait=true >/dev/null
+          for f in /tmp/pod-*.json; do kubectl apply -f "$f" || true; done
+          for i in $(seq 1 160); do
+            left=$(kubectl get pods -n shipzen-build -l app=buildpacks-check -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cv -E "Succeeded|Failed" || true)
+            [ "$left" = 0 ] && break
+            sleep 10
+          done
+          for p in $(kubectl get pods -n shipzen-build -l app=buildpacks-check -o name); do
+            echo "=== $(kubectl get -n shipzen-build "$p" -o jsonpath='{.metadata.annotations.example}: {.status.phase}')"
+            kubectl get -n shipzen-build "$p" -o jsonpath='{range .status.initContainerStatuses[*]}init {.name}: {.state.terminated.reason} {.state.terminated.message}{.state.waiting.reason}{"\n"}{end}' || true
+            kubectl get -n shipzen-build "$p" -o jsonpath='{range .status.containerStatuses[*]}{.name}: {.state.terminated.reason} {.state.waiting.reason}{"\n"}{.state.terminated.message}{"\n"}{end}' || true
+          done
+          kubectl get events -n shipzen-build --field-selector type=Warning | grep buildpacks-check | grep -v FailedScheduling || true
+          kubectl delete pod -n shipzen-build -l app=buildpacks-check --ignore-not-found --wait=false
