@@ -66,7 +66,7 @@ jobs:
           kubectl delete pod -n shipzen-build -l app=nix-check --ignore-not-found --wait=true >/dev/null
           for f in /tmp/pod-*.json; do kubectl apply -f "$f" || true; done
           for i in $(seq 1 120); do
-            left=$(kubectl get pods -n shipzen-build -l app=nix-check -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cv -E "Succeeded|Failed")
+            left=$(kubectl get pods -n shipzen-build -l app=nix-check -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cv -E "Succeeded|Failed" || true)
             [ "$left" = 0 ] && break
             sleep 5
           done
