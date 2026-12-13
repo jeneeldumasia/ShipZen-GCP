@@ -90,9 +90,7 @@ with conn:
             (deployment_id, project["id"], source["repo_url"], image_uri,
              source.get("port") or 8080, branch, source.get("build_context")))
         # The outbox row, as api/helpers.py queue_deployment writes it.
-        cur.execute(
-            "INSERT INTO outbox_events (stream_name, event_type, payload) VALUES (%s, %s, %s);",
-            (STREAM_NAME, "deploy", json.dumps({
+        payload = {
             "deployment_id": deployment_id,
             "project_id": project["id"],
             "repo_url": source["repo_url"],
@@ -102,7 +100,10 @@ with conn:
             "queued_at": str(time.time()),
             "retries": "0",
             "trace_id": str(uuid.uuid4()),
-        })))
+        }
+        cur.execute(
+            "INSERT INTO outbox_events (stream_name, event_type, payload) VALUES (%s, %s, %s);",
+            (STREAM_NAME, "deploy", json.dumps(payload)))
         cur.execute(
             "INSERT INTO audit_logs (project_id, user_id, action, resource_type, resource_id, details) "
             "VALUES (%s, 'operator', 'DEPLOY', 'deployment', %s, %s);",
