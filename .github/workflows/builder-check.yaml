@@ -13,7 +13,7 @@ on:
         default: "staticfile-index node-vite-react"
       seccomp:
         description: Seccomp profiles to try for BuildKit (space-separated, RuntimeDefault and/or Unconfined)
-        default: "RuntimeDefault Unconfined"
+        default: "RuntimeDefault"
 
 permissions:
   id-token: write
