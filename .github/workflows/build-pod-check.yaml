@@ -8,6 +8,11 @@ name: Build Pod Check
 
 on:
   workflow_dispatch:
+    inputs:
+      namespace:
+        description: Also try cloning this tenant app's repo, without a token (optional)
+        required: false
+        type: string
 
 permissions:
   id-token: write
@@ -40,40 +45,73 @@ jobs:
           kubectl get runtimeclass || true
           kubectl get networkpolicy -n shipzen-build || true
 
-      - name: Clone from a build-shaped pod
+      - name: Find the app's repo
+        id: app
+        env:
+          NS: ${{ inputs.namespace }}
         run: |
-          IMAGE=$(python3 -c "import re;print(re.search(r'GIT_CLONE_IMAGE\", \"([^\"]+)', open('worker/builder.py').read()).group(1))")
-          echo "image: $IMAGE"
-          for runtime in gvisor none; do
-            name=build-check-$runtime
-            rc=""; [ "$runtime" = gvisor ] && rc='"runtimeClassName": "gvisor",'
-            cat > /tmp/pod.json <<JSON
-          {"apiVersion": "v1", "kind": "Pod",
-           "metadata": {"name": "$name", "namespace": "shipzen-build", "labels": {"app": "build-check"}},
-           "spec": {$rc
-             "restartPolicy": "Never", "automountServiceAccountToken": false,
-             "serviceAccountName": "shipzen-builder-sa",
-             "nodeSelector": {"shipzen.jeneeldumasia.codes/node-type": "builder"},
-             "tolerations": [{"key": "shipzen.jeneeldumasia.codes/dedicated", "operator": "Equal", "value": "builder", "effect": "NoSchedule"}],
-             "containers": [{"name": "setup", "image": "$IMAGE",
-               "command": ["sh", "-c", "id; ls -ld /workspace; echo '--- dns'; nslookup github.com 2>&1 | tail -n 3; echo '--- https'; wget -q -O /dev/null -T 15 https://github.com && echo https ok || echo https failed; echo '--- ls-remote'; git ls-remote https://github.com/jeneeldumasia/ShipZen-GCP HEAD 2>&1 | cut -c1-200; echo '--- clone'; git clone --depth=1 https://github.com/jeneeldumasia/ShipZen-GCP /workspace/t 2>&1 | tail -n 5; echo clone exit \$?; ls /workspace/t | head -n 3"],
-               "env": [{"name": "HOME", "value": "/tmp"}, {"name": "GIT_TERMINAL_PROMPT", "value": "0"}],
-               "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "1Gi"}},
-               "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"}],
-               "securityContext": {"runAsUser": 1000, "runAsGroup": 1000, "runAsNonRoot": true, "allowPrivilegeEscalation": false,
-                 "capabilities": {"drop": ["ALL"]}, "seccompProfile": {"type": "RuntimeDefault"}}}],
-             "volumes": [{"name": "workspace", "emptyDir": {"sizeLimit": "1Gi"}}]}}
-          JSON
-            echo "=== $runtime ==="
-            kubectl delete pod -n shipzen-build "$name" --ignore-not-found --wait=true >/dev/null
-            kubectl apply -f /tmp/pod.json || continue
-            for i in $(seq 1 60); do
-              phase=$(kubectl get pod -n shipzen-build "$name" -o jsonpath='{.status.phase}')
-              case "$phase" in Succeeded|Failed) break ;; esac
-              sleep 5
-            done
-            echo "phase: $phase"
-            kubectl logs -n shipzen-build "$name" | head -n 40 || true
-            kubectl get events -n shipzen-build --field-selector involvedObject.name="$name",type=Warning || true
-            kubectl delete pod -n shipzen-build "$name" --ignore-not-found --wait=false
+          [ -z "$NS" ] && exit 0
+          [[ "$NS" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || { echo "::error::Not a namespace name"; exit 1; }
+          row=$(kubectl exec -i -n shipzen-system deploy/shipzen-api -c api -- python - "$NS" 2>/dev/null <<'PY' | tail -n1
+          import os, sys, psycopg2
+          with psycopg2.connect(os.environ["DATABASE_URL"]) as c, c.cursor() as cur:
+              cur.execute("SELECT d.repo_url, d.branch FROM deployments d JOIN projects p ON p.id = d.project_id "
+                          "WHERE p.namespace = %s AND d.repo_url IS NOT NULL ORDER BY d.created_at DESC LIMIT 1;", (sys.argv[1],))
+              r = cur.fetchone()
+              print(f"{r[0]} {r[1] or 'main'}" if r else "")
+          PY
+          )
+          repo=${row% *}; branch=${row##* }
+          [ -n "$row" ] || { echo "::error::No repo found for $NS"; exit 1; }
+          echo "::add-mask::$repo"
+          { echo "repo=$repo"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
+
+      - name: Clone from a build-shaped pod
+        env:
+          REPO: ${{ steps.app.outputs.repo }}
+          BRANCH: ${{ steps.app.outputs.branch }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          image = re.search(r'GIT_CLONE_IMAGE", "([^"]+)', open("worker/builder.py").read()).group(1)
+          pod = {"apiVersion": "v1", "kind": "Pod",
+                 "metadata": {"name": "build-check", "namespace": "shipzen-build", "labels": {"app": "build-check"}},
+                 "spec": {"runtimeClassName": "gvisor", "restartPolicy": "Never", "automountServiceAccountToken": False,
+                          "serviceAccountName": "shipzen-builder-sa",
+                          "nodeSelector": {"shipzen.jeneeldumasia.codes/node-type": "builder"},
+                          "tolerations": [{"key": "shipzen.jeneeldumasia.codes/dedicated", "operator": "Equal",
+                                           "value": "builder", "effect": "NoSchedule"}],
+                          "containers": [{"name": "setup", "image": image,
+                                          "command": ["sh", "-c", open("scripts/build-pod-check.sh").read()],
+                                          "env": [{"name": "HOME", "value": "/tmp"}, {"name": "GIT_TERMINAL_PROMPT", "value": "0"},
+                                                  {"name": "REPO", "value": os.environ.get("REPO", "")},
+                                                  {"name": "BRANCH", "value": os.environ.get("BRANCH", "")}],
+                                          "resources": {"requests": {"cpu": "100m", "memory": "256Mi"},
+                                                        "limits": {"cpu": "1", "memory": "1Gi"}},
+                                          "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"}],
+                                          "securityContext": {"runAsUser": 1000, "runAsGroup": 1000, "runAsNonRoot": True,
+                                                              "allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]},
+                                                              "seccompProfile": {"type": "RuntimeDefault"}}}],
+                          "volumes": [{"name": "workspace", "emptyDir": {"sizeLimit": "1Gi"}}]}}
+          json.dump(pod, open("/tmp/pod.json", "w"))
+          PY
+          kubectl delete pod -n shipzen-build build-check --ignore-not-found --wait=true >/dev/null
+          kubectl apply -f /tmp/pod.json
+          for i in $(seq 1 90); do
+            phase=$(kubectl get pod -n shipzen-build build-check -o jsonpath='{.status.phase}')
+            case "$phase" in Succeeded|Failed) break ;; esac
+            sleep 5
           done
+          echo "phase: $phase  node: $(kubectl get pod -n shipzen-build build-check -o jsonpath='{.spec.nodeName}')"
+          kubectl get pod -n shipzen-build build-check -o jsonpath='{.status.containerStatuses[0].state.terminated.message}' || true
+          echo
+          kubectl get events -n shipzen-build --field-selector involvedObject.name=build-check,type=Warning || true
+          kubectl delete pod -n shipzen-build build-check --ignore-not-found --wait=false
+
+      - name: Can the control plane reach the builder node's kubelet?
+        run: |
+          # kubectl logs goes through the kubelet; build logs come from it too.
+          gcloud compute firewall-rules list --project ${{ secrets.GCP_PROJECT_ID }} \
+            --format="table(name,direction,priority,sourceRanges.list(),allowed[].map().firewall_rule().list(),denied[].map().firewall_rule().list(),targetTags.list(),disabled)" || true
+          kubectl get nodes -o custom-columns=NAME:.metadata.name,IP:.status.addresses[0].address,POOL:.metadata.labels.cloud\\.google\\.com/gke-nodepool || true
+          kubectl get pods -n kube-system -o wide | grep -i konnectivity || true
