@@ -1,0 +1,74 @@
+name: Redeploy App
+
+# Redeploy a tenant app as a platform operator (what the Redeploy button does),
+# then wait until it is Running or Failed. For when the owner can't press the
+# button, e.g. after a rebuild left a release pointing at a deleted image.
+
+on:
+  workflow_dispatch:
+    inputs:
+      namespace:
+        description: Tenant namespace of the app (for example jeneel-abcd)
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: 'gke-gcloud-auth-plugin'
+
+      - name: Configure kubectl
+        run: gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Queue the redeploy
+        id: queue
+        env:
+          NS: ${{ inputs.namespace }}
+        run: |
+          [[ "$NS" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || { echo "::error::Not a namespace name"; exit 1; }
+          out=$(kubectl exec -i -n shipzen-system deploy/shipzen-api -c api -- python - "$NS" < scripts/redeploy-app.py 2>&1) \
+            || { echo "$out"; echo "::error::Redeploy was not queued"; exit 1; }
+          echo "$out"
+          echo "id=$(tail -n1 <<<"$out")" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the deployment
+        env:
+          NS: ${{ inputs.namespace }}
+          ID: ${{ steps.queue.outputs.id }}
+        run: |
+          [[ "$ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::No deployment id"; exit 1; }
+          state=""
+          for i in $(seq 1 90); do
+            state=$(kubectl exec -i -n shipzen-system deploy/shipzen-api -c api -- python - "$ID" 2>/dev/null <<'PY' | tail -n1
+          import sys
+          from database import get_connection
+          with get_connection() as c, c.cursor() as cur:
+              cur.execute("SELECT state, COALESCE(last_error, '') FROM deployments WHERE deployment_id = %s;", (sys.argv[1],))
+              r = cur.fetchone()
+              print(f"{r[0]}|{r[1]}" if r else "missing|")
+          PY
+            )
+            echo "$(date -u +%T) ${state:-unknown}"
+            case "${state%%|*}" in Running|Failed|missing) break ;; esac
+            sleep 20
+          done
+          echo "::notice title=Redeploy $NS::${state:-unknown} (deployment $ID)"
+          kubectl get pods -n "$NS" -o wide || true
+          [ "${state%%|*}" = Running ] || exit 1
