@@ -170,6 +170,10 @@ jobs:
     # Updating kustomization.yaml in one atomic commit avoids the race condition
     # where parallel matrix jobs clobber each other's tag updates.
     needs: build-and-push
+    # always() is needed here too: on a by-hand run the tests job is skipped,
+    # and without it GitHub skips this job as well, so the images got built
+    # but the platform kept running the old tags.
+    if: always() && needs.build-and-push.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
