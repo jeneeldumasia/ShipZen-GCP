@@ -303,7 +303,7 @@ export default function NewDeploymentPage() {
             <ol className="space-y-2">
               {[
                 `Clone ${repoName} @ ${branch}`,
-                "Build it in a sandbox: your Dockerfile with Kaniko, otherwise Nixpacks",
+                "Build it in a sandbox: your Dockerfile with Kaniko, otherwise Cloud Native Buildpacks",
                 "Push the image to staging, then promote it by digest",
                 "Commit the release to GitOps; ArgoCD starts it in your namespace",
                 "Once it passes its readiness checks, make it the live release; the previous one stays ready for Roll back",

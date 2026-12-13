@@ -20,7 +20,7 @@ from kubernetes.client.rest import ApiException
 from config import config
 from queue_client import QueueClient
 from state_machine import StateMachine, DeploymentState
-from builder import DockerfileBuilder, NixpacksBuilder
+from builder import DockerfileBuilder, BuildpacksBuilder, REGISTRY_AUTH_MOUNTS, BUILDPACKS_ENV_KEYS
 from failure_rules import classify, readable_error
 from metrics import (
     shipzen_build_duration_seconds,
@@ -168,11 +168,36 @@ def create_registry_secret(deployment_id: str, image_name: str):
     return name
 
 
+# Files that mean a repo is an app of some language, not a plain static site.
+APP_MANIFESTS = {
+    "package.json", "requirements.txt", "pyproject.toml", "Pipfile", "setup.py", "go.mod",
+    "Gemfile", "composer.json", "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml",
+    "Procfile", "project.json", "global.json", "mix.exs", "deno.json", "bun.lockb", "Dockerfile",
+}
+
+
+def is_static_site(workspace: str, context_dir: str, git_env: dict) -> bool:
+    """True when the build folder has an index.html and no app manifest.
+
+    Reads the folder's file names from git (the worker's clone is sparse)."""
+    tree = f"HEAD:{context_dir}" if context_dir else "HEAD"
+    try:
+        out = subprocess.run(["git", "ls-tree", "--name-only", tree], cwd=workspace, env=git_env,
+                             capture_output=True, text=True, timeout=60, check=True).stdout
+    except Exception as e:
+        logger.warning(f"Could not list the build folder: {e}")
+        return False
+    names = set(out.split())
+    if "index.html" not in names or names & APP_MANIFESTS:
+        return False
+    return not any(n.endswith((".csproj", ".fsproj", ".sln")) for n in names)
+
+
 def _build_digest(pod_name: str) -> str:
-    """The digest Kaniko reported (--digest-file=/dev/termination-log)."""
+    """The digest the pushing container (Kaniko or buildpacks) wrote to its termination message."""
     pod = core_v1.read_namespaced_pod(name=pod_name, namespace="shipzen-build")
     for status in pod.status.container_statuses or []:
-        if status.name == "kaniko" and status.state and status.state.terminated:
+        if status.name in REGISTRY_AUTH_MOUNTS and status.state and status.state.terminated:
             digest = (status.state.terminated.message or "").strip()
             if _DIGEST_RE.match(digest):
                 return digest
@@ -535,7 +560,8 @@ def monitor_job(job_name: str, deployment_id: str, image_name: str, state_machin
             if diagnosis:
                 add_note(deployment_id, {"type": "diagnosis", "code": diagnosis.code,
                                          "message": diagnosis.reason, "suggestion": diagnosis.suggestion})
-            if allow_retry and diagnosis and diagnosis.retry_env:
+            # Only retry when the fix is a setting this build actually uses.
+            if allow_retry and diagnosis and set(diagnosis.retry_env) & set(BUILDPACKS_ENV_KEYS):
                 return diagnosis
             state_machine.update_state(
                 deployment_id, "Failed", readable_error(diagnosis, tail)[:1500])
@@ -701,6 +727,11 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
             subprocess.run(["git", "sparse-checkout", "add", f"{context_dir}/Dockerfile",
                             f"{context_dir}/package.json"], cwd=workspace, check=False, timeout=60, env=git_env)
 
+        # A plain static site (an index.html and no app of another language):
+        # buildpacks don't serve one, so it gets ShipZen's small Node server.
+        if is_static_site(workspace, context_dir, git_env):
+            overrides["inject_server_js"] = True
+
         # SPA detection
         package_json_path = os.path.join(workspace, context_dir, "package.json")
         if os.path.exists(package_json_path):
@@ -721,7 +752,7 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
                     pass
 
         # Builder detection
-        builders = [DockerfileBuilder(), NixpacksBuilder()]
+        builders = [DockerfileBuilder(), BuildpacksBuilder()]
         selected_builder = None
         for b in builders:
             if b.detect(workspace, overrides):
@@ -756,7 +787,7 @@ def process_message(queue: QueueClient, state_machine: StateMachine, message_id:
             "project_id", "unknown") if deployment else "unknown"
         retry = monitor_job(job_name, deployment_id, image_name, state_machine, builder_type, project_id_db,
                             queue, message_id, trace_id=trace_id,
-                            allow_retry=isinstance(selected_builder, NixpacksBuilder))
+                            allow_retry=isinstance(selected_builder, BuildpacksBuilder))
         if retry:
             # A known failure with a safe fix: build once more with it.
             logger.info(f"Retrying {deployment_id} once with an automatic fix: {retry.code}")
