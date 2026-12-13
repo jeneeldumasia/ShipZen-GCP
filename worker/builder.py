@@ -7,22 +7,21 @@ import logging
 
 logger = logging.getLogger('builder')
 
-# Pinned build tools (supply chain): bump deliberately, with the new checksum.
-NIXPACKS_VERSION = "v1.41.0"
-NIXPACKS_URL = (f"https://github.com/railwayapp/nixpacks/releases/download/{NIXPACKS_VERSION}/"
-                f"nixpacks-{NIXPACKS_VERSION}-x86_64-unknown-linux-musl.tar.gz")
-NIXPACKS_SHA256 = "0f55de7874507b9cf7502113120bd96f2ab6979f78d10eaf2eb2ade9207b3af6"
 # Images for the build pods. Each can be overridden (e.g. with a digest-pinned
 # reference, "image:tag@sha256:...") through the worker's environment; the
 # "Pin build images" workflow resolves the current digests and opens a PR that
 # pins these defaults.
-NIXPACKS_RUNNER_IMAGE = os.environ.get("NIXPACKS_RUNNER_IMAGE", "alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a")
 GIT_CLONE_IMAGE = os.environ.get("GIT_CLONE_IMAGE", "alpine/git:2.43.0@sha256:76fdb7210689fc26c6ff101c4adacf9d12d3d25a919a7d8ff42ebaef5bedba65")
+# Zero-config builds (no Dockerfile in the repo). Cloud Native Buildpacks run
+# as an ordinary user with no capabilities, so they work inside gVisor, where
+# Nix (and so Nixpacks) can't start its builds.
+BUILDPACKS_IMAGE = os.environ.get("BUILDPACKS_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.704@sha256:24e4b88bd61eec81783421bd97c964d3c9c66547eb78b2304820b8e9759cebbd")
 KANIKO_IMAGE = os.environ.get("KANIKO_IMAGE", "gcr.io/kaniko-project/executor:v1.23.2@sha256:9e69fd4330ec887829c780f5126dd80edc663df6def362cd22e79bcdf00ac53f")
 
-# The clone, setup and Nixpacks containers don't need root, so they don't get
-# it. Kaniko still runs as root: it has to, to unpack base images and run the
-# Dockerfile's RUN steps, which is why builds run under gVisor on their own pool.
+# The clone, setup and buildpacks containers don't need root, so they don't get
+# it. Kaniko (repos with their own Dockerfile) still runs as root: it has to, to
+# unpack base images and run the Dockerfile's RUN steps, which is why builds run
+# under gVisor on their own pool.
 BUILD_UID = 1000
 UNPRIVILEGED = {
     "runAsUser": BUILD_UID,
@@ -45,7 +44,7 @@ KANIKO_SECURITY = {
     "capabilities": {"drop": ["ALL"], "add": KANIKO_CAPABILITIES},
     "seccompProfile": {"type": "RuntimeDefault"},
 }
-# The images have no user 1000: give git and Nixpacks a writable HOME, and git
+# The images have no user 1000: give git a writable HOME, and git
 # an identity so it never has to look the UID up in /etc/passwd.
 UNPRIVILEGED_ENV = [
     {"name": "HOME", "value": "/tmp"},
@@ -54,6 +53,67 @@ UNPRIVILEGED_ENV = [
     {"name": "GIT_AUTHOR_NAME", "value": "shipzen-build"},
     {"name": "GIT_AUTHOR_EMAIL", "value": "build@shipzen.invalid"},
 ]
+
+
+STATIC_SERVER_JS = r"""const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const PORT = process.env.PORT || 8080;
+const dirs = ['dist', 'build', 'out', 'public', '.'];
+let DIR = __dirname;
+for (const d of dirs) {
+    if (fs.existsSync(path.join(__dirname, d, 'index.html'))) {
+        DIR = path.join(__dirname, d);
+        break;
+    }
+}
+const mimeTypes = {
+    '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+    '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpg',
+    '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'application/font-woff',
+    '.woff2': 'application/font-woff2', '.ttf': 'application/font-ttf'
+};
+const INDEX = path.join(DIR, 'index.html');
+function sendIndex(res) {
+    fs.readFile(INDEX, (err, content) => {
+        if (err) { res.writeHead(500); res.end('Error'); }
+        else { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(content, 'utf-8'); }
+    });
+}
+const server = http.createServer((req, res) => {
+    let reqUrl;
+    try { reqUrl = decodeURIComponent(req.url.split('?')[0]); } catch (e) { res.writeHead(400); res.end(); return; }
+    // Only files inside DIR, and never dotfiles or this server itself.
+    const filePath = path.resolve(DIR, '.' + path.posix.normalize('/' + reqUrl));
+    const rel = path.relative(DIR, filePath);
+    if (rel.startsWith('..') || path.isAbsolute(rel) ||
+        rel.split(path.sep).some(p => p.startsWith('.')) || filePath === __filename) {
+        res.writeHead(404); res.end('Not found'); return;
+    }
+    const extname = path.extname(filePath);
+    if (!extname || reqUrl === '/') { sendIndex(res); return; }
+    fs.readFile(filePath, (err, content) => {
+        if (err) {
+            if (err.code === 'ENOENT' || err.code === 'EISDIR') sendIndex(res);
+            else { res.writeHead(500); res.end(`Server Error: ${err.code}`); }
+        } else {
+            res.writeHead(200, { 'Content-Type': mimeTypes[extname] || 'application/octet-stream' });
+            res.end(content, 'utf-8');
+        }
+    });
+});
+server.listen(PORT, () => console.log(`Static server listening on port ${PORT} serving ${DIR}`));
+"""
+
+
+# The container that pushes the image, and where it reads the per-build registry
+# credential (a Docker config.json). It also writes the pushed digest to its
+# termination message, which the worker reads (worker/main.py: _build_digest).
+REGISTRY_AUTH_MOUNTS = {"kaniko": "/kaniko/.docker", "buildpacks": "/registry-auth"}
+
+# Build settings that reach a buildpacks build. Retry settings from
+# worker/failure_rules.py are only passed on when they are in this list.
+BUILDPACKS_ENV_KEYS = ("BP_LAUNCHPOINT", "BP_NODE_RUN_SCRIPTS", "NODE_OPTIONS")
 
 
 def harden_build_job(job: dict, overrides: dict) -> dict:
@@ -75,11 +135,8 @@ def harden_build_job(job: dict, overrides: dict) -> dict:
     runtime_class = os.environ.get("BUILD_RUNTIME_CLASS", "gvisor")
     if runtime_class:
         pod["runtimeClassName"] = runtime_class
-    # No pod-level fsGroup: it would add a supplementary group to every
-    # container, Kaniko included, and Nix (run by Nixpacks' Dockerfile inside
-    # Kaniko) fails to start its build processes with one ("reading a line:
-    # Input/output error"). The emptyDir workspace is world-writable (0777)
-    # already, so the unprivileged init containers can write to it without it.
+    # No pod-level fsGroup: the emptyDir volumes are world-writable (0777)
+    # already, so the unprivileged containers can write to them without it.
     secret = overrides.get("registry_secret_name")
     if secret:
         pod.setdefault("volumes", []).append({
@@ -87,9 +144,9 @@ def harden_build_job(job: dict, overrides: dict) -> dict:
             "secret": {"secretName": secret, "items": [{"key": "config.json", "path": "config.json"}]},
         })
         for c in pod["containers"]:
-            if c["name"] == "kaniko":
+            if c["name"] in REGISTRY_AUTH_MOUNTS:
                 c.setdefault("volumeMounts", []).append(
-                    {"name": "registry-auth", "mountPath": "/kaniko/.docker", "readOnly": True})
+                    {"name": "registry-auth", "mountPath": REGISTRY_AUTH_MOUNTS[c["name"]], "readOnly": True})
     return job
 
 
@@ -205,105 +262,70 @@ class DockerfileBuilder(Builder):
         }, overrides)
 
 
-class NixpacksBuilder(Builder):
+class BuildpacksBuilder(Builder):
+    """Zero-config build with Cloud Native Buildpacks (Paketo).
+
+    The lifecycle's creator detects the app, builds it and pushes the image to
+    shipzen-staging, all as user 1000 with no capabilities, under gVisor. A static
+    site, or an SPA with no start script, gets ShipZen's small Node server
+    (server.cjs) as its start command, through BP_LAUNCHPOINT.
+    """
     def detect(self, workspace_path: str, overrides: dict = None) -> bool:
         return True  # Fallback for all other repos
 
+    @staticmethod
+    def platform_env(overrides: dict) -> dict:
+        env = {}
+        if overrides.get("inject_server_js"):
+            env["BP_LAUNCHPOINT"] = "server.cjs"
+        if overrides.get("bp_node_run_scripts"):
+            env["BP_NODE_RUN_SCRIPTS"] = overrides["bp_node_run_scripts"]
+        for key, value in (overrides.get("build_env") or {}).items():
+            env[key] = value
+        return {k: str(v) for k, v in env.items() if k in BUILDPACKS_ENV_KEYS}
+
     def generate_job_manifest(self, deployment_id: str, repo_url: str, branch: str, image_uri: str, overrides: dict) -> Dict[str, Any]:
-        # Use environment variables instead of f-string interpolation
         git_clone_env = [
             {"name": "GIT_REPO_URL", "value": repo_url},
             {"name": "GIT_BRANCH", "value": branch},
         ]
         git_clone_env += git_auth_env_refs(overrides.get("github_secret_name"))
-        clone_cmd = 'git clone --depth=1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace'
-
         context_dir = overrides.get("buildContext", "").strip("/")
-        build_path = f"/workspace/{context_dir}" if context_dir else "/workspace"
+        app_dir = f"/workspace/{context_dir}" if context_dir else "/workspace"
+        platform_env = self.platform_env(overrides)
 
-        # The build folder reaches the script as $BUILD_DIR, never interpolated.
-        setup_script = f"""
+        # Values reach the script as environment variables, never interpolated.
+        # .git is removed so the repo's history never ends up in the image.
+        setup_script = """
 set -e
-{clone_cmd}
+git clone --depth=1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace
+rm -rf /workspace/.git
 cd "$BUILD_DIR"
+mkdir -p /platform/env
+for key in $PLATFORM_ENV_KEYS; do printf '%s' "$(printenv "PLATFORM_ENV_$key")" > "/platform/env/$key"; done
 """
         if overrides.get("inject_server_js"):
-            # A static site with no start script: serve it with a tiny Node
-            # server. Nixpacks is told to start it (--start-cmd below), so
-            # package.json is left alone and nothing is installed at build time.
             setup_script += """
 cat << 'EOF' > server.cjs
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const PORT = process.env.PORT || 8080;
-const dirs = ['dist', 'build', 'out', 'public', '.'];
-let DIR = __dirname;
-for (const d of dirs) {
-    if (fs.existsSync(path.join(__dirname, d, 'index.html'))) {
-        DIR = path.join(__dirname, d);
-        break;
-    }
-}
-const mimeTypes = {
-    '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-    '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpg',
-    '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'application/font-woff',
-    '.woff2': 'application/font-woff2', '.ttf': 'application/font-ttf'
-};
-const server = http.createServer((req, res) => {
-    let reqUrl = req.url.split('?')[0];
-    let filePath = path.join(DIR, reqUrl === '/' ? 'index.html' : reqUrl);
-    let extname = path.extname(filePath);
-    if (!extname) {
-        filePath = path.join(DIR, 'index.html');
-        extname = '.html';
-    }
-    fs.readFile(filePath, (err, content) => {
-        if (err) {
-            if (err.code === 'ENOENT') {
-                fs.readFile(path.join(DIR, 'index.html'), (err2, content2) => {
-                    if (err2) { res.writeHead(500); res.end('Error'); }
-                    else { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(content2, 'utf-8'); }
-                });
-            } else {
-                res.writeHead(500); res.end(`Server Error: ${err.code}`);
-            }
-        } else {
-            res.writeHead(200, { 'Content-Type': mimeTypes[extname] || 'application/octet-stream' });
-            res.end(content, 'utf-8');
-        }
-    });
-});
-server.listen(PORT, () => console.log(`Static server listening on port ${PORT} serving ${DIR}`));
-EOF
+""" + STATIC_SERVER_JS + """EOF
 """
-
-        nixpacks_args = ["build", build_path, "--out", "/workspace"]
-        if overrides.get("inject_server_js"):
-            nixpacks_args += ["--start-cmd", "node server.cjs"]
-        # Build settings from an automatic retry (worker/failure_rules.py:
-        # fixed values defined there, never from the repo or the log).
-        for key, value in sorted((overrides.get("build_env") or {}).items()):
-            nixpacks_args += ["--env", f"{key}={value}"]
-
-        # A pinned Nixpacks release, checked against its SHA-256 before it runs
-        # (it used to be `curl https://nixpacks.com/install.sh | bash` on every
-        # build, in an image tagged :latest).
-        nixpacks_cmd = (
-            f"wget -q -O /tmp/nixpacks.tgz {NIXPACKS_URL} && "
-            f"echo '{NIXPACKS_SHA256}  /tmp/nixpacks.tgz' | sha256sum -c - && "
-            "tar -xzf /tmp/nixpacks.tgz -C /tmp nixpacks && "
-            "/tmp/nixpacks \"$@\" && "
-            "if [ -f /workspace/.nixpacks/build.sh ] && [ -f /workspace/.nixpacks/Dockerfile ]; then "
-            "echo 'Injecting Nixpacks build-args into Dockerfile for Kaniko...' && "
-            "grep -o -- '--build-arg [^ ]*' /workspace/.nixpacks/build.sh | while read -r flag arg; do "
-            "if [ -n \"$arg\" ]; then "
-            "if grep -q 'WORKDIR /app/' /workspace/.nixpacks/Dockerfile; then "
-            "sed -i \"/WORKDIR \\/app\\//a ENV $arg\" /workspace/.nixpacks/Dockerfile; "
-            "else echo \"ENV $arg\" >> /workspace/.nixpacks/Dockerfile; fi; "
-            "fi; done; fi"
-        )
+        # creator runs detect, analyze, restore, build and export in one go and
+        # pushes to shipzen-staging with the per-build credential. No shared
+        # cache: one tenant could poison another's layers. The digest it pushed
+        # goes to the termination message for the worker.
+        build_script = r"""
+set -euo pipefail
+/cnb/lifecycle/creator -app="$APP_DIR" -layers=/layers -platform=/platform \
+  -report=/layers/report.toml -log-level=info "$IMAGE"
+digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]\{64\}\)".*/\1/p' /layers/report.toml | head -n 1)
+if [ -z "$digest" ]; then echo "The build didn't report the digest of the image it pushed" >&2; exit 1; fi
+printf '%s' "$digest" > /dev/termination-log
+echo "Pushed $digest"
+"""
+        setup_env = git_clone_env + UNPRIVILEGED_ENV + [
+            {"name": "BUILD_DIR", "value": app_dir},
+            {"name": "PLATFORM_ENV_KEYS", "value": " ".join(sorted(platform_env))},
+        ] + [{"name": f"PLATFORM_ENV_{k}", "value": v} for k, v in sorted(platform_env.items())]
 
         return harden_build_job({
             "apiVersion": "batch/v1",
@@ -334,10 +356,10 @@ EOF
                                 "name": "setup",
                                 "image": GIT_CLONE_IMAGE,
                                 "command": ["sh", "-c", setup_script],
-                                "env": git_clone_env + UNPRIVILEGED_ENV + [
-                                    {"name": "BUILD_DIR", "value": build_path}],
+                                "env": setup_env,
                                 "volumeMounts": [
-                                    {"name": "workspace", "mountPath": "/workspace"}
+                                    {"name": "workspace", "mountPath": "/workspace"},
+                                    {"name": "platform", "mountPath": "/platform"},
                                 ],
                                 "resources": {
                                     "requests": {"cpu": "500m", "memory": "1Gi"},
@@ -345,45 +367,35 @@ EOF
                                 },
                                 "securityContext": dict(UNPRIVILEGED)
                             },
-                            {
-                                "name": "nixpacks-generate",
-                                "image": NIXPACKS_RUNNER_IMAGE,
-                                "command": ["/bin/sh", "-c", nixpacks_cmd, "--"],
-                                "args": nixpacks_args,
-                                "resources": {
-                                    "requests": {"cpu": "1", "memory": "2Gi"},
-                                    "limits": {"cpu": "2", "memory": "4Gi"}
-                                },
-                                "env": list(UNPRIVILEGED_ENV),
-                                "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"}],
-                                "securityContext": dict(UNPRIVILEGED)
-                            },
                         ],
                         "containers": [
                             {
-                                "name": "kaniko",
-                                "image": KANIKO_IMAGE,
-                                "args": [
-                                    "--context=dir:///workspace",
-                                    "--dockerfile=.nixpacks/Dockerfile",
-                                    f"--destination={image_uri}",
-                                    # No shared remote layer cache: every build could write it, so one
-                                    # tenant could poison another's layers. The digest of what was
-                                    # pushed goes to the termination message for the worker.
-                                    "--digest-file=/dev/termination-log"
+                                "name": "buildpacks",
+                                "image": BUILDPACKS_IMAGE,
+                                "command": ["/bin/bash", "-c", build_script],
+                                "env": [
+                                    {"name": "APP_DIR", "value": app_dir},
+                                    {"name": "IMAGE", "value": image_uri},
+                                    {"name": "CNB_PLATFORM_API", "value": "0.12"},
+                                    {"name": "DOCKER_CONFIG", "value": "/registry-auth"},
+                                    {"name": "HOME", "value": "/tmp"},
                                 ],
                                 "resources": {
                                     "requests": {"cpu": "1", "memory": "2Gi"},
                                     "limits": {"cpu": "2", "memory": "4Gi"}
                                 },
                                 "volumeMounts": [
-                                    {"name": "workspace", "mountPath": "/workspace"}
+                                    {"name": "workspace", "mountPath": "/workspace"},
+                                    {"name": "platform", "mountPath": "/platform"},
+                                    {"name": "layers", "mountPath": "/layers"},
                                 ],
-                                "securityContext": dict(KANIKO_SECURITY)
+                                "securityContext": dict(UNPRIVILEGED)
                             }
                         ],
                         "volumes": [
-                            {"name": "workspace", "emptyDir": {"sizeLimit": "10Gi"}}
+                            {"name": "workspace", "emptyDir": {"sizeLimit": "10Gi"}},
+                            {"name": "platform", "emptyDir": {"sizeLimit": "16Mi"}},
+                            {"name": "layers", "emptyDir": {"sizeLimit": "10Gi"}},
                         ]
                     }
                 }

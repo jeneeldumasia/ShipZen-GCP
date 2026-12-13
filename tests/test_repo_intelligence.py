@@ -39,7 +39,7 @@ def test_unknown_failures_keep_the_log_tail():
 
 
 def test_retry_settings_are_fixed_values():
-    # Only these keys ever reach the build (nixpacks --env), whatever the log says.
+    # Only these keys ever reach the build (buildpacks platform env), whatever the log says.
     allowed = {"NIXPACKS_INSTALL_CMD", "NODE_OPTIONS"}
     for _, d in failure_rules._RULES:
         assert set(d.retry_env) <= allowed
@@ -47,13 +47,19 @@ def test_retry_settings_are_fixed_values():
             assert d.retry_note
 
 
-def test_nixpacks_passes_retry_settings_as_env():
+def test_buildpacks_passes_retry_settings_as_platform_env():
     import builder
-    m = builder.NixpacksBuilder().generate_job_manifest(
+    m = builder.BuildpacksBuilder().generate_job_manifest(
         "d1234567-x", "https://github.com/o/r", "main", "img", {"build_env": {"NODE_OPTIONS": "--openssl-legacy-provider"}})
-    args = [c for c in m["spec"]["template"]["spec"]["initContainers"] + m["spec"]["template"]["spec"]["containers"]
-            if c.get("args") and "build" in c["args"]][0]["args"]
-    assert args[args.index("--env") + 1] == "NODE_OPTIONS=--openssl-legacy-provider"
+    setup = m["spec"]["template"]["spec"]["initContainers"][0]
+    env = {e["name"]: e.get("value") for e in setup["env"]}
+    assert env["PLATFORM_ENV_KEYS"] == "NODE_OPTIONS"
+    assert env["PLATFORM_ENV_NODE_OPTIONS"] == "--openssl-legacy-provider"
+
+
+def test_buildpacks_detection_failures_are_explained():
+    d = failure_rules.classify("ERROR: No buildpack groups passed detection.")
+    assert d and d.code == "unknown_project"
 
 
 # ── Analyzer ─────────────────────────────────────────────────────────────────

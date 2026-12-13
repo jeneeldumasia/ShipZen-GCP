@@ -15,7 +15,8 @@ class Diagnosis:
     code: str
     reason: str
     suggestion: str
-    # Extra build environment for one automatic retry (Nixpacks builds only).
+    # Extra build environment for one automatic retry (buildpacks builds use
+    # the keys in builder.BUILDPACKS_ENV_KEYS).
     retry_env: dict = field(default_factory=dict)
     retry_note: Optional[str] = None
 
@@ -64,7 +65,8 @@ _RULES = [
      Diagnosis("no_start_command",
                "The build doesn't know how to start your app.",
                "Add a \"start\" script to package.json (or a Procfile / Dockerfile CMD) that starts the server on $PORT.")),
-    (re.compile(r"Nixpacks was unable to generate a build plan|unable to (detect|determine).{0,40}(language|provider)", re.I),
+    (re.compile(r"Nixpacks was unable to generate a build plan|unable to (detect|determine).{0,40}(language|provider)"
+                r"|No buildpack groups passed detection", re.I),
      Diagnosis("unknown_project",
                "ShipZen couldn't tell what kind of app this is.",
                "If the app lives in a subfolder, pick it with Analyze on the deploy page; otherwise add a Dockerfile.")),

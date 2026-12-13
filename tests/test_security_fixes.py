@@ -115,7 +115,7 @@ def test_git_auth_is_passed_by_env_not_url():
     assert FAKE_TOKEN not in env["GIT_CONFIG_VALUE_0"]  # base64-encoded basic auth
 
 
-@pytest.mark.parametrize("builder_cls", ["DockerfileBuilder", "NixpacksBuilder"])
+@pytest.mark.parametrize("builder_cls", ["DockerfileBuilder", "BuildpacksBuilder"])
 def test_build_job_never_puts_the_token_in_the_clone_url(builder_cls):
     builder = getattr(worker, builder_cls)()
     job = builder.generate_job_manifest(
@@ -165,12 +165,10 @@ def test_failed_state_stores_redacted_error():
 DIGEST = "sha256:" + "a" * 64
 
 
-@pytest.mark.parametrize("builder_cls", ["DockerfileBuilder", "NixpacksBuilder"])
-def test_build_job_has_no_identity_and_reports_its_digest(builder_cls):
-    builder = getattr(worker, builder_cls)()
+def test_kaniko_build_job_has_no_identity_and_reports_its_digest():
     staging = "us-central1-docker.pkg.dev/p/shipzen-staging/proj:dep"
-    job = builder.generate_job_manifest("abcdef12-0000", "https://github.com/o/r", "main", staging,
-                                        {"registry_secret_name": "registry-abcdef12"})
+    job = worker.DockerfileBuilder().generate_job_manifest("abcdef12-0000", "https://github.com/o/r", "main", staging,
+                                                           {"registry_secret_name": "registry-abcdef12"})
     pod = job["spec"]["template"]["spec"]
     assert pod["automountServiceAccountToken"] is False
     kaniko = next(c for c in pod["containers"] if c["name"] == "kaniko")
@@ -182,36 +180,59 @@ def test_build_job_has_no_identity_and_reports_its_digest(builder_cls):
     assert vol["secret"]["secretName"] == "registry-abcdef12"
 
 
-@pytest.mark.parametrize("builder_cls", ["DockerfileBuilder", "NixpacksBuilder"])
-def test_only_kaniko_runs_as_root(builder_cls):
-    """Clone, setup and Nixpacks containers run unprivileged; nothing installs packages."""
-    job = getattr(worker, builder_cls)().generate_job_manifest(
-        "abcdef12-0000", "https://github.com/o/r", "main", "img:tag", {"inject_server_js": True})
+def test_buildpacks_job_has_no_identity_and_reports_its_digest():
+    staging = "us-central1-docker.pkg.dev/p/shipzen-staging/proj:dep"
+    job = worker.BuildpacksBuilder().generate_job_manifest("abcdef12-0000", "https://github.com/o/r", "main", staging,
+                                                           {"registry_secret_name": "registry-abcdef12"})
     pod = job["spec"]["template"]["spec"]
-    assert "fsGroup" not in pod.get("securityContext", {})  # breaks Nix inside Kaniko
-    for ic in pod["initContainers"]:
-        sc = ic["securityContext"]
-        assert sc["runAsNonRoot"] is True and sc["runAsUser"] == 1000
-        assert sc["capabilities"]["drop"] == ["ALL"] and sc["allowPrivilegeEscalation"] is False
-        assert {"name": "HOME", "value": "/tmp"} in ic["env"]
-        script = " ".join(ic.get("command", []) + ic.get("args", []))
-        assert "apk add" not in script and "chmod" not in script
-    kaniko = next(c for c in pod["containers"] if c["name"] == "kaniko")
-    assert kaniko["securityContext"]["allowPrivilegeEscalation"] is False
+    assert pod["automountServiceAccountToken"] is False
+    bp = next(c for c in pod["containers"] if c["name"] == "buildpacks")
+    env = {e["name"]: e["value"] for e in bp["env"]}
+    assert env["IMAGE"] == staging and env["DOCKER_CONFIG"] == "/registry-auth"
+    script = bp["command"][2]
+    assert "/cnb/lifecycle/creator" in script and "/dev/termination-log" in script
+    assert "-cache" not in script  # no shared, poisonable cache
+    assert staging not in script  # the image reaches the script as $IMAGE
+    assert {"name": "registry-auth", "mountPath": "/registry-auth", "readOnly": True} in bp["volumeMounts"]
+    vol = next(v for v in pod["volumes"] if v["name"] == "registry-auth")
+    assert vol["secret"]["secretName"] == "registry-abcdef12"
 
 
-def test_static_site_start_command_goes_through_nixpacks():
-    """The start script used to be patched into package.json after `apk add python3`."""
-    job = worker.NixpacksBuilder().generate_job_manifest(
+def test_only_kaniko_runs_as_root():
+    """Every build container but Kaniko runs as user 1000 with no capabilities."""
+    for builder_cls in ("DockerfileBuilder", "BuildpacksBuilder"):
+        job = getattr(worker, builder_cls)().generate_job_manifest(
+            "abcdef12-0000", "https://github.com/o/r", "main", "img:tag", {"inject_server_js": True})
+        pod = job["spec"]["template"]["spec"]
+        assert "fsGroup" not in pod.get("securityContext", {})
+        for c in pod["initContainers"] + pod["containers"]:
+            sc = c["securityContext"]
+            if c["name"] == "kaniko":
+                assert sc["allowPrivilegeEscalation"] is False
+                continue
+            assert sc["runAsNonRoot"] is True and sc["runAsUser"] == 1000
+            assert sc["capabilities"]["drop"] == ["ALL"] and sc["allowPrivilegeEscalation"] is False
+            assert {"name": "HOME", "value": "/tmp"} in c["env"]
+            script = " ".join(c.get("command", []) + c.get("args", []))
+            assert "apk add" not in script and "chmod" not in script
+
+
+def test_static_site_starts_with_shipzens_server_through_buildpacks():
+    job = worker.BuildpacksBuilder().generate_job_manifest(
         "abcdef12-0000", "https://github.com/o/r", "main", "img:tag",
-        {"inject_server_js": True, "buildContext": "web"})
+        {"inject_server_js": True, "buildContext": "web", "bp_node_run_scripts": "build",
+         "build_env": {"NODE_OPTIONS": "--openssl-legacy-provider", "NIXPACKS_INSTALL_CMD": "npm install"}})
     pod = job["spec"]["template"]["spec"]
-    gen = next(c for c in pod["initContainers"] if c["name"] == "nixpacks-generate")
-    assert gen["args"][:2] == ["build", "/workspace/web"]
-    assert gen["args"][-2:] == ["--start-cmd", "node server.cjs"]
     setup = next(c for c in pod["initContainers"] if c["name"] == "setup")
-    assert {"name": "BUILD_DIR", "value": "/workspace/web"} in setup["env"]
+    env = {e["name"]: e["value"] for e in setup["env"] if "value" in e}
+    assert env["BUILD_DIR"] == "/workspace/web"
+    assert env["PLATFORM_ENV_KEYS"] == "BP_LAUNCHPOINT BP_NODE_RUN_SCRIPTS NODE_OPTIONS"
+    assert env["PLATFORM_ENV_BP_LAUNCHPOINT"] == "server.cjs"
+    assert "PLATFORM_ENV_NIXPACKS_INSTALL_CMD" not in env  # only settings buildpacks use
     assert "web" not in setup["command"][2]  # the folder is passed as $BUILD_DIR, not interpolated
+    assert "rm -rf /workspace/.git" in setup["command"][2]  # no repo history in the image
+    bp = next(c for c in pod["containers"] if c["name"] == "buildpacks")
+    assert {"name": "APP_DIR", "value": "/workspace/web"} in bp["env"]
 
 
 def test_build_images_can_be_pinned_from_the_environment(monkeypatch):
@@ -239,10 +260,11 @@ def test_controller_pins_images_to_their_digest():
     assert controller.pinned_image({"image_uri": "r/x:d", "image_digest": "sha256:short"}) == "r/x:d"
 
 
+@pytest.mark.parametrize("container", ["kaniko", "buildpacks"])
 @pytest.mark.parametrize("message,ok", [(DIGEST, True), (DIGEST + "\n", True), ("", False), ("latest", False)])
-def test_build_digest_comes_only_from_kaniko_termination_message(message, ok):
+def test_build_digest_comes_only_from_the_pushing_containers_termination_message(message, ok, container):
     status = MagicMock(state=MagicMock(terminated=MagicMock(message=message)))
-    status.name = "kaniko"
+    status.name = container
     pod = MagicMock(status=MagicMock(container_statuses=[status]))
     with patch.dict(worker._build_digest.__globals__, {"core_v1": MagicMock(read_namespaced_pod=MagicMock(return_value=pod))}):
         if ok:

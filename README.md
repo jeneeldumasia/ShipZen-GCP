@@ -33,7 +33,7 @@ networking, secrets, observability, cost control) is code in this repository.
 
 | | |
 |---|---|
-| 🔨 **Builds anything** | A `Dockerfile` is built with Kaniko. Without one, Nixpacks detects Node, Python, Go and more, writes a Dockerfile, and Kaniko builds it inside a gVisor sandbox. |
+| 🔨 **Builds anything** | A `Dockerfile` is built with Kaniko. Without one, Cloud Native Buildpacks (Paketo) detect Node, Python, Go and more and build the image as an unprivileged user, inside a gVisor sandbox. A plain static site gets a small Node server. |
 | 🧱 **Isolated tenants** | Each project gets its own namespace with resource quotas, restricted Pod Security, NetworkPolicies (GKE Dataplane V2) and its own RBAC. |
 | 🔁 **GitOps delivery** | Postgres holds the desired state. The controller renders it into manifests in a Git repo, and ArgoCD applies them, so every change to a running app is a commit. |
 | 🟢 **Blue-green and rollback** | Every deploy is a new release that has to pass readiness checks before traffic switches. Rolling back inside the grace window is instant. |
@@ -52,7 +52,7 @@ flowchart LR
     dev([GitHub repo]) --> api[API<br/>FastAPI]
     api --> db[(Cloud SQL<br/>Postgres)]
     api -->|outbox| q[(Redis Stream)] --> worker[Worker]
-    worker --> build[Kaniko / Nixpacks Job<br/>gVisor sandbox] --> reg[(Artifact Registry)]
+    worker --> build[Kaniko / Buildpacks Job<br/>gVisor sandbox] --> reg[(Artifact Registry)]
     ctrl[Controller<br/>leader-elected] --> db
     ctrl -->|commits manifests| git[(shipzen-tenants repo)] --> argo[ArgoCD] --> app[Your app<br/>own namespace]
     user([Visitor]) --> cf[Cloudflare] --> gw[Envoy Gateway] --> app
@@ -72,7 +72,7 @@ failed builds also land in a dead-letter queue. The full picture is in [docs/arc
 |---|---|
 | Services | FastAPI (API), Python (worker, controller), Next.js 16 + NextAuth (UI) |
 | Runtime | GKE (Dataplane V2), Envoy Gateway (Gateway API), Cloudflare |
-| Build | Kaniko, Nixpacks, gVisor |
+| Build | Kaniko, Cloud Native Buildpacks, gVisor |
 | Data | Cloud SQL Postgres, Redis Streams, GCS, Artifact Registry, Secret Manager |
 | Delivery | GitHub Actions, Terraform (state in GCS), ArgoCD |
 | Platform | External Secrets, Kyverno, ExternalDNS, Velero |
@@ -83,7 +83,7 @@ failed builds also land in a dead-letter queue. The full picture is in [docs/arc
 ```text
 api/               FastAPI service: auth, projects, deployments, webhooks, admin
   migrations/      numbered SQL migrations, applied at startup
-worker/            queue consumer + build Job builder (Kaniko / Nixpacks)
+worker/            queue consumer + build Job builder (Kaniko / Buildpacks)
 controller/        reconciler: Postgres → Jinja2 manifests → tenants Git repo
   templates/       per-tenant Kubernetes manifests
 shipzen_common/    code shared by the services (GitHub App, hostnames, notifications)

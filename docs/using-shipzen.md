@@ -11,7 +11,7 @@ ShipZen picks the build method automatically:
 | Your repo has | ShipZen uses |
 |---|---|
 | A `Dockerfile` (at the root, or in the build folder you choose) | **Kaniko** builds exactly that Dockerfile |
-| No Dockerfile | **Nixpacks** detects the language, writes a Dockerfile, and Kaniko builds it |
+| No Dockerfile | **Cloud Native Buildpacks** (Paketo) detect the language and build the image; a plain static site is served by a small Node server |
 
 Whatever the method, **your app must listen on `0.0.0.0` and on the port in the
 `PORT` environment variable** (8080 unless you choose another port when

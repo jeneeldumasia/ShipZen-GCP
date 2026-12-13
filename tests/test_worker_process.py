@@ -77,7 +77,7 @@ class Env:
     def run(self, data):
         w = self.worker
         real_dockerfile = w.DockerfileBuilder.generate_job_manifest
-        real_nixpacks = w.NixpacksBuilder.generate_job_manifest
+        real_buildpacks = w.BuildpacksBuilder.generate_job_manifest
         env = self
 
         def spy(real):
@@ -97,7 +97,7 @@ class Env:
                 patch.object(w, "add_note", side_effect=lambda d, n: self.notes.append(n)), \
                 patch.object(w, "get_db_connection", self._db()), \
                 patch.object(w.DockerfileBuilder, "generate_job_manifest", spy(real_dockerfile)), \
-                patch.object(w.NixpacksBuilder, "generate_job_manifest", spy(real_nixpacks)):
+                patch.object(w.BuildpacksBuilder, "generate_job_manifest", spy(real_buildpacks)):
             w.process_message(self.queue, self.state, MESSAGE_ID, data)
 
     def failed_with(self):
@@ -183,10 +183,26 @@ def test_a_spa_without_a_start_script_gets_a_static_server(worker, tmp_path):
     repo = make_repo(tmp_path / "repo", {"package.json": json.dumps(pkg)})
     env = Env(worker)
     env.run(message(repo))
-    assert env.builder == "NixpacksBuilder"
+    assert env.builder == "BuildpacksBuilder"
     assert env.overrides["inject_server_js"] is True
     assert env.overrides["bp_node_run_scripts"] == "build"
-    assert env.monitored[0][1] is True  # Nixpacks builds may retry once with a known fix
+    assert env.monitored[0][1] is True  # buildpacks builds may retry once with a known fix
+
+
+def test_a_plain_static_site_gets_a_static_server(worker, tmp_path):
+    repo = make_repo(tmp_path / "repo", {"index.html": "<h1>hi</h1>", "privacy.html": "p"})
+    env = Env(worker)
+    env.run(message(repo))
+    assert env.builder == "BuildpacksBuilder"
+    assert env.overrides["inject_server_js"] is True
+
+
+def test_an_app_with_an_index_html_is_not_a_static_site(worker, tmp_path):
+    repo = make_repo(tmp_path / "repo", {"index.html": "<h1>hi</h1>", "requirements.txt": "flask\n", "app.py": ""})
+    env = Env(worker)
+    env.run(message(repo))
+    assert env.builder == "BuildpacksBuilder"
+    assert "inject_server_js" not in env.overrides
 
 
 def test_shipzen_yaml_sets_the_port_and_health_check(worker, tmp_path):

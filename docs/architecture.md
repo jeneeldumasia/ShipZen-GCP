@@ -18,7 +18,7 @@ flowchart LR
     api -->|state| pg[(Cloud SQL<br/>Postgres)]
     api -->|outbox relay| redis[(Redis Stream<br/>deploy_stream)]
     redis --> worker[Worker]
-    worker -->|Kaniko / Nixpacks Job| build[shipzen-build namespace]
+    worker -->|Kaniko / Buildpacks Job| build[shipzen-build namespace]
     build -->|push image| ar[(Artifact Registry<br/>shipzen-builds)]
     worker -->|state| pg
 
@@ -40,7 +40,7 @@ ArgoCD makes the cluster match Git.
 | UI | `ui/` (Next.js 16, NextAuth v5, Tailwind) | `shipzen-ui` Deployment ×2 | GitHub login, project and deployment screens, live logs. Calls the API with the user's GitHub token. |
 | API | `api/` (FastAPI) | `shipzen-api` Deployment ×2 | REST + WebSocket/SSE endpoints. Validates the GitHub token on every request, enforces project roles, writes to Postgres. Enqueues deploys through a transactional outbox. |
 | Worker | `worker/` | `shipzen-worker` Deployment ×2 | Consumes `deploy_stream` with a consumer group. Clones the repo, starts a build Job, streams its logs, records the image, moves the deployment through its states. Retries, then dead-letters. |
-| Builder | `worker/builder.py` | single-use Jobs in `shipzen-build` | Kaniko when the repo has a `Dockerfile`, otherwise Nixpacks generates one and Kaniko builds it. Pushes to `shipzen-builds`. |
+| Builder | `worker/builder.py` | single-use Jobs in `shipzen-build` | Kaniko when the repo has a `Dockerfile`, otherwise Cloud Native Buildpacks build it as user 1000. Pushes to `shipzen-builds`. |
 | Controller | `controller/` | `shipzen-controller` Deployment ×2, one leader (Lease) | Every 60 s: renders each project's manifests from `controller/templates/`, commits changes to `shipzen-tenants`, marks deployments Running once their pods are ready, repairs drift, removes folders no project owns. |
 | ArgoCD | Terraform `argocd.tf`, `infra/system/applicationset.yaml` | `argocd` namespace | `shipzen-platform` app syncs `infra/` (the platform itself); an ApplicationSet creates one app per `namespaces/<ns>/` folder in `shipzen-tenants`. Auto-sync, prune, self-heal. |
 | Gateway | `infra/system/gateway.yaml` | Envoy Gateway in `envoy-gateway-system` | One GCP load balancer for every hostname. Its source ranges allow only Cloudflare. |
@@ -67,7 +67,7 @@ sequenceDiagram
     A->>P: insert deployment (Queued) + outbox row, one transaction
     A->>R: outbox relay XADD deploy_stream
     R->>W: XREADGROUP
-    W->>B: create Job (Kaniko or Nixpacks + Kaniko)
+    W->>B: create Job (Kaniko or Buildpacks)
     B-->>W: logs (streamed live to the UI)
     B->>B: push image to Artifact Registry
     W->>P: image + state Deploying

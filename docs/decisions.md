@@ -24,13 +24,18 @@ being queued, and a crashed worker doesn't lose builds.
 
 ## 3. Every build is a throwaway Job
 **Decision.** Each build is a single-use Job in `shipzen-build`: Kaniko for a
-Dockerfile, otherwise Nixpacks generates one and Kaniko builds it.
+Dockerfile, otherwise Cloud Native Buildpacks (Paketo, lifecycle `creator`) build
+it as user 1000 with no capabilities. Nixpacks did this until Dec 2026: the Nix
+it runs can't start builds under gVisor (its pseudoterminal read fails with EIO,
+Nix issue #15181), and Railpack needs rootless BuildKit, which needs user
+namespaces gVisor doesn't give it.
 **Why.** User code never shares an environment with other builds or the
 platform. Buildpacks with long-lived KEDA-scaled builder pods were tried first
 (June) and replaced.
 **Cost.** Cold-start per build. Kaniko runs as root inside its container (gVisor,
 capabilities trimmed to Docker's build set minus NET_RAW and MKNOD, namespace at
-Pod Security "baseline"), and Nixpacks is downloaded at build time (see
+Pod Security "baseline"). Paketo's Node.js supports LTS lines only, so a
+repo pinned to an odd Node release must change its pin (see
 [security.md](security.md#known-gaps)).
 
 ## 4. Builders get their own identity
