@@ -310,13 +310,15 @@ cat << 'EOF' > server.cjs
 """ + STATIC_SERVER_JS + """EOF
 """
         # creator runs detect, analyze, restore, build and export in one go and
-        # pushes to shipzen-staging with the per-build credential. No shared
+        # would switch to the builder's own user (1001) for the build phases,
+        # which an unprivileged container can't do; -uid/-gid keep it on 1000.
+        # It pushes to shipzen-staging with the per-build credential. No shared
         # cache: one tenant could poison another's layers. The digest it pushed
         # goes to the termination message for the worker.
         build_script = r"""
 set -euo pipefail
 /cnb/lifecycle/creator -app="$APP_DIR" -layers=/layers -platform=/platform \
-  -report=/layers/report.toml -log-level=info "$IMAGE"
+  -uid="$(id -u)" -gid="$(id -g)" -report=/layers/report.toml -log-level=info "$IMAGE"
 digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]\{64\}\)".*/\1/p' /layers/report.toml | head -n 1)
 if [ -z "$digest" ]; then echo "The build didn't report the digest of the image it pushed" >&2; exit 1; fi
 printf '%s' "$digest" > /dev/termination-log
