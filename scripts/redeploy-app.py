@@ -5,7 +5,7 @@ Redeploy App workflow:
 
     kubectl exec -i -n shipzen-system deploy/shipzen-api -- python - <namespace> < scripts/redeploy-app.py
 
-It does what the Redeploy button does: a new production deployment of the same
+It does what the Redeploy button does (the same rows the API writes): a new production deployment of the same
 repository, branch, port and build context as the project's live release (or
 its newest production release), queued through the same outbox. It is recorded
 as triggered_by "operator:redeploy" and in the audit log as user "operator".
@@ -13,22 +13,35 @@ Typical use: after a rebuild, when the restored release points at an image the
 teardown deleted.
 """
 import json
+import os
 import sys
 import time
 import uuid
 
+# Only psycopg2 and redis: the API container's memory limit is sized for its
+# workers, and importing the API's modules (Google and Kubernetes clients) in
+# a second process there got it OOM-killed.
+import psycopg2
+import redis
 from psycopg2.extras import DictCursor
 
-from audit import log_audit_event
-from database import get_connection
-from helpers import check_deploy_limits, image_uri_for, queue_deployment
-from platform_clients import _redis_client
+STREAM_NAME = os.getenv("STREAM_NAME", "deploy_stream")
+MAX_DEPLOYS_PER_PROJECT_PER_MONTH = int(os.getenv("MAX_DEPLOYS_PER_PROJECT_PER_MONTH", "300"))
+
+
+def image_uri_for(project_id, deployment_id):
+    # Same rule as api/helpers.py image_uri_for.
+    gar = os.getenv("GAR_REGISTRY_URL", "")
+    base = "/".join(gar.split("/")[:2]) if gar else "local"
+    return f"{base}/shipzen-builds/{project_id}:{deployment_id}"
+
 
 ns = sys.argv[1] if len(sys.argv) > 1 else ""
 if not ns:
     sys.exit("usage: redeploy-app.py <tenant namespace>")
 
-with get_connection() as conn:
+conn = psycopg2.connect(os.environ["DATABASE_URL"])
+with conn:
     with conn.cursor(cursor_factory=DictCursor) as cur:
         cur.execute("SELECT * FROM projects WHERE namespace = %s;", (ns,))
         project = cur.fetchone()
@@ -48,13 +61,26 @@ with get_connection() as conn:
         source = cur.fetchone()
         if not source:
             sys.exit(f"{ns} has no production release to redeploy")
+        # The same refusals as api/helpers.py check_deploy_limits (no user here).
+        cur.execute("SELECT value FROM platform_settings WHERE key = 'deploy_freeze';")
+        row = cur.fetchone()
+        if row and row[0] and row[0].get("paused"):
+            sys.exit("Deploys are paused by a platform admin")
+        cur.execute("SELECT u.suspended_at IS NOT NULL FROM projects p JOIN users u ON u.id = p.owner_id "
+                    "WHERE p.id = %s;", (project["id"],))
+        row = cur.fetchone()
+        if row and row[0]:
+            sys.exit("This project's owner is suspended")
+        cur.execute("SELECT count(*) FROM deployments WHERE project_id = %s "
+                    "AND created_at >= date_trunc('month', NOW());", (project["id"],))
+        if cur.fetchone()[0] >= MAX_DEPLOYS_PER_PROJECT_PER_MONTH:
+            sys.exit("This project has used this month's deploys")
 
-check_deploy_limits(project["id"])
 
 deployment_id = str(uuid.uuid4())
 image_uri = image_uri_for(project["id"], deployment_id)
 branch = source.get("branch") or project.get("branch") or "main"
-with get_connection() as conn:
+with conn:
     with conn.cursor(cursor_factory=DictCursor) as cur:
         cur.execute(
             """INSERT INTO deployments
@@ -63,7 +89,10 @@ with get_connection() as conn:
                VALUES (%s, %s, %s, %s, 1, %s, 'Queued', %s, 'operator:redeploy', %s);""",
             (deployment_id, project["id"], source["repo_url"], image_uri,
              source.get("port") or 8080, branch, source.get("build_context")))
-        queue_deployment(cur, {
+        # The outbox row, as api/helpers.py queue_deployment writes it.
+        cur.execute(
+            "INSERT INTO outbox_events (stream_name, event_type, payload) VALUES (%s, %s, %s);",
+            (STREAM_NAME, "deploy", json.dumps({
             "deployment_id": deployment_id,
             "project_id": project["id"],
             "repo_url": source["repo_url"],
@@ -73,15 +102,19 @@ with get_connection() as conn:
             "queued_at": str(time.time()),
             "retries": "0",
             "trace_id": str(uuid.uuid4()),
-        })
-    conn.commit()
+        })))
+        cur.execute(
+            "INSERT INTO audit_logs (project_id, user_id, action, resource_type, resource_id, details) "
+            "VALUES (%s, 'operator', 'DEPLOY', 'deployment', %s, %s);",
+            (project["id"], deployment_id, json.dumps({
+                "repo_url": source["repo_url"], "branch": branch,
+                "redeploy_of": source["deployment_id"]})))
+conn.close()
 
-log_audit_event(project_id=project["id"], user_id="operator", action="DEPLOY",
-                resource_type="deployment", resource_id=deployment_id,
-                details={"repo_url": source["repo_url"], "branch": branch,
-                         "redeploy_of": source["deployment_id"]})
 try:
-    _redis_client.publish("shipzen:events:project_reconcile",
+    redis.Redis(host=os.getenv("REDIS_HOST", "redis-master.shipzen-system.svc.cluster.local"),
+                port=int(os.getenv("REDIS_PORT", "6379")),
+                password=os.getenv("REDIS_PASSWORD")).publish("shipzen:events:project_reconcile",
                           json.dumps({"project_id": project["id"], "event": "deployment_created"}))
 except Exception as e:  # the controller's sweep picks it up anyway
     print(f"warning: reconcile event not published: {e}")
