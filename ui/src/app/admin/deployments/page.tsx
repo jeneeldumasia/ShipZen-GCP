@@ -35,7 +35,7 @@ export default async function AdminDeploymentsPage({
 
       <div className="rounded-xl border border-canvas-border overflow-x-auto">
         <table className="w-full text-left text-sm text-text-secondary">
-          <thead className="bg-canvas-raised/60 text-xs font-medium text-text-secondary border-b border-canvas-border">
+          <thead className="bg-canvas-border/20 text-xs uppercase font-semibold text-text-secondary">
             <tr>
               <th className="px-6 py-4">Repo / ID</th>
               <th className="px-6 py-4">Project</th>

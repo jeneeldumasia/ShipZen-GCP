@@ -10,34 +10,28 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Every colour is an RGB channel triple in globals.css, so opacity
-        // modifiers (bg-brand/10, border-canvas-border/60) work.
         sidebar: {
-          bg:      "rgb(var(--sidebar-bg) / <alpha-value>)",
-          border:  "rgb(var(--canvas-border) / <alpha-value>)",
-          hover:   "rgb(var(--canvas-hover) / <alpha-value>)",
-          active:  "rgb(var(--canvas-hover) / <alpha-value>)",
-          text:    "rgb(var(--text-secondary) / <alpha-value>)",
-          heading: "rgb(var(--text-primary) / <alpha-value>)",
+          bg:      "var(--sidebar-bg)",
+          border:  "var(--sidebar-border)",
+          hover:   "var(--sidebar-hover)",
+          active:  "var(--sidebar-active)",
+          text:    "var(--sidebar-text)",
+          heading: "var(--sidebar-heading)",
         },
         canvas: {
-          bg:     "rgb(var(--canvas-bg) / <alpha-value>)",
-          card:   "rgb(var(--canvas-card) / <alpha-value>)",
-          raised: "rgb(var(--canvas-raised) / <alpha-value>)",
-          hover:  "rgb(var(--canvas-hover) / <alpha-value>)",
-          border: "rgb(var(--canvas-border) / <alpha-value>)",
+          bg:     "var(--canvas-bg)",
+          card:   "var(--canvas-card)",
+          border: "var(--canvas-border)",
         },
         text: {
-          primary:   "rgb(var(--text-primary) / <alpha-value>)",
-          secondary: "rgb(var(--text-secondary) / <alpha-value>)",
-          muted:     "rgb(var(--text-muted) / <alpha-value>)",
+          primary: "var(--text-primary)",
+          secondary: "var(--text-secondary)",
         },
         brand: {
-          DEFAULT: "rgb(var(--brand) / <alpha-value>)",
-          hover:   "rgb(var(--brand-hover) / <alpha-value>)",
-          fg:      "rgb(var(--brand-fg) / <alpha-value>)",
-          light:   "rgb(var(--brand) / 0.12)",
-          muted:   "rgb(var(--brand) / 0.6)",
+          DEFAULT: "var(--brand-default)",
+          hover:   "var(--brand-hover)",
+          light:   "var(--brand-light)",
+          muted:   "var(--brand-muted)",
         },
         status: {
           running:     "#10b981",
@@ -52,15 +46,15 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        serif: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
+        sans: ["Geist", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["Syne", "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ["Playfair Display", "ui-serif", "Georgia", "serif"],
+        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
       },
       boxShadow: {
-        card:  "0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.04)",
-        "card-hover": "0 8px 24px -8px rgba(0, 0, 0, 0.18)",
-        glow:  "0 0 0 1px rgb(var(--brand) / 0.35), 0 8px 24px -6px rgb(var(--brand) / 0.35)",
+        card:  "0 4px 20px -2px rgba(0, 0, 0, 0.05)",
+        "card-hover": "0 8px 30px -4px rgba(0, 0, 0, 0.1)",
+        glow:  "0 0 20px -4px var(--brand-glow)",
       },
       animation: {
         "pulse-slow": "pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",

@@ -72,14 +72,14 @@ export function LiveLogPanel({ projectId, deploymentId }: Props) {
   return (
     <div className="w-full flex flex-col items-center justify-center relative">
       {lines.length === 0 && !ended ? (
-        <div className="card h-64 w-full flex items-center justify-center text-text-secondary text-sm">
+        <div className="h-64 w-full flex items-center justify-center text-text-secondary font-mono text-xs uppercase tracking-widest">
           <Wifi size={14} className="text-brand mr-2" />
           Awaiting Telemetry...
         </div>
       ) : (
         <div 
           ref={scrollRef}
-          className="h-72 w-full rounded-xl border border-canvas-border bg-zinc-950 overflow-y-auto p-4 flex flex-col font-mono text-xs leading-relaxed text-zinc-300 custom-scrollbar"
+          className="h-64 w-full max-w-3xl bg-surface/30 border border-border/50 rounded-xl overflow-y-auto p-4 flex flex-col font-mono text-[11px] text-text-secondary custom-scrollbar"
         >
           {lines.map((line, idx) => (
             <div key={idx} className="whitespace-pre-wrap break-all py-0.5">
@@ -88,7 +88,7 @@ export function LiveLogPanel({ projectId, deploymentId }: Props) {
           ))}
           
           {connected && (
-            <div className="mt-4 text-xs text-brand flex items-center gap-2">
+            <div className="mt-4 text-[10px] text-brand uppercase tracking-widest flex items-center gap-2 opacity-80">
               <span className="w-1.5 h-1.5 rounded-full bg-brand animate-pulse" /> Streaming
             </div>
           )}

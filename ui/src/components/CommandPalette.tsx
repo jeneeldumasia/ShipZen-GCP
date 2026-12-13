@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { FolderGit2, Plus, Search, Terminal, X } from "lucide-react";
+import { FolderGit2, Plus, Terminal, X } from "lucide-react";
 import { api, Project } from "@/lib/api";
 
 export function CommandPalette() {
@@ -29,14 +29,8 @@ export function CommandPalette() {
       }
     };
 
-    // The sidebar's Search button opens the palette with this event.
-    const openPalette = () => setOpen(true);
     document.addEventListener("keydown", down);
-    window.addEventListener("shipzen:open-palette", openPalette);
-    return () => {
-      document.removeEventListener("keydown", down);
-      window.removeEventListener("shipzen:open-palette", openPalette);
-    };
+    return () => document.removeEventListener("keydown", down);
   }, [router]);
 
   useEffect(() => {
@@ -58,61 +52,60 @@ export function CommandPalette() {
         open={open}
         onOpenChange={setOpen}
         label="Global Command Menu"
-        className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+        className="fixed inset-0 z-50 flex items-start justify-center pt-32 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
       >
-        <div className="bg-canvas-card w-full max-w-xl mx-4 rounded-xl border border-canvas-border shadow-2xl overflow-hidden flex flex-col">
-          <div className="flex items-center gap-3 px-4 border-b border-canvas-border">
-            <Search size={16} className="text-text-muted shrink-0" />
+        <div className="bg-canvas-bg w-full max-w-2xl rounded-none border-2 border-text-primary shadow-[24px_24px_0_0_rgba(0,0,0,1)] dark:shadow-[24px_24px_0_0_rgba(255,255,255,1)] overflow-hidden flex flex-col transition-all duration-300">
+          <div className="flex items-center px-6 border-b-2 border-text-primary">
             <Command.Input 
               placeholder="Search projects or run a command..." 
-              className="w-full bg-transparent text-sm text-text-primary placeholder:text-text-muted py-4 focus:outline-none"
+              className="w-full bg-transparent text-xl font-display font-bold text-text-primary placeholder:text-text-secondary py-6 focus:outline-none"
             />
             <button onClick={() => setOpen(false)} className="text-text-secondary hover:text-text-primary ml-2 transition-colors">
-              <X size={16} />
+              <X size={24} />
             </button>
           </div>
           
-          <Command.List className="max-h-[400px] overflow-y-auto py-2">
-            <Command.Empty className="py-10 text-center text-sm text-text-secondary">
+          <Command.List className="max-h-[400px] overflow-y-auto p-0">
+            <Command.Empty className="py-12 text-center text-sm font-mono uppercase tracking-widest text-text-secondary">
               {loading ? "Loading..." : "No results found."}
             </Command.Empty>
 
-            <Command.Group heading="Actions" className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-text-muted">
+            <Command.Group heading="Actions" className="px-4 py-3 text-[10px] font-mono uppercase tracking-widest text-text-secondary">
               <Command.Item 
                 onSelect={() => { setOpen(false); router.push("/projects/new"); }}
-                className="flex items-center gap-3 mx-2 px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary cursor-pointer aria-selected:bg-canvas-hover transition-colors group"
+                className="flex items-center gap-3 px-4 py-4 text-base font-bold text-text-primary cursor-pointer aria-selected:bg-text-primary aria-selected:text-canvas-bg transition-colors group"
               >
-                <Plus size={16} className="text-text-muted" /> New Project
-                <span className="kbd ml-auto">N</span>
+                <Plus size={18} /> New Project
+                <span className="ml-auto text-[10px] font-mono border border-current px-1 group-aria-selected:border-canvas-bg">N</span>
               </Command.Item>
               <Command.Item 
                 onSelect={() => { setOpen(false); router.push("/"); }}
-                className="flex items-center gap-3 mx-2 px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary cursor-pointer aria-selected:bg-canvas-hover transition-colors"
+                className="flex items-center gap-3 px-4 py-4 text-base font-bold text-text-primary cursor-pointer aria-selected:bg-text-primary aria-selected:text-canvas-bg transition-colors"
               >
-                <Terminal size={16} className="text-text-muted" /> Dashboard
+                <Terminal size={18} /> Dashboard
               </Command.Item>
               {isAdmin && (
                 <Command.Item
                   onSelect={() => { setOpen(false); router.push("/admin"); }}
-                  className="flex items-center gap-3 mx-2 px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary cursor-pointer aria-selected:bg-canvas-hover transition-colors"
+                  className="flex items-center gap-3 px-4 py-4 text-base font-bold text-text-primary cursor-pointer aria-selected:bg-text-primary aria-selected:text-canvas-bg transition-colors"
                 >
-                  <Terminal size={16} className="text-text-muted" /> Admin Console
+                  <Terminal size={18} /> Admin Console
                 </Command.Item>
               )}
             </Command.Group>
 
             {projects.length > 0 && (
-              <Command.Group heading="Projects" className="mt-1 pt-1 border-t border-canvas-border [&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-text-muted">
+              <Command.Group heading="Projects" className="px-4 py-3 text-[10px] font-mono uppercase tracking-widest text-text-secondary border-t border-canvas-border">
                 {projects.map((p) => (
                   <Command.Item
                     key={p.id}
                     value={p.name}
                     onSelect={() => { setOpen(false); router.push(`/projects/${p.id}`); }}
-                    className="flex items-center gap-3 mx-2 px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary cursor-pointer aria-selected:bg-canvas-hover transition-colors"
+                    className="flex items-center gap-3 px-4 py-4 text-base font-bold text-text-primary cursor-pointer aria-selected:bg-text-primary aria-selected:text-canvas-bg transition-colors"
                   >
-                    <FolderGit2 size={16} className="text-text-muted" />
+                    <FolderGit2 size={18} className="text-current opacity-50" />
                     {p.name}
-                    <span className="ml-auto font-mono text-xs text-text-muted">{p.namespace}</span>
+                    <span className="ml-2 text-[10px] font-mono uppercase tracking-widest opacity-50">{p.namespace}</span>
                   </Command.Item>
                 ))}
               </Command.Group>

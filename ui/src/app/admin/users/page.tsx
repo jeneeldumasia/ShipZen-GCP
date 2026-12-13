@@ -48,7 +48,7 @@ export default async function AdminUsersPage() {
 
       <div className="rounded-xl border border-canvas-border bg-canvas-bg/40 overflow-x-auto backdrop-blur-xl shadow-2xl">
         <table className="w-full text-left text-sm text-text-secondary">
-          <thead className="bg-canvas-raised/60 text-xs font-medium text-text-secondary border-b border-canvas-border">
+          <thead className="bg-canvas-border/50 text-xs uppercase font-semibold text-text-primary">
             <tr>
               <th className="px-6 py-4">User ID</th>
               <th className="px-6 py-4">Email</th>

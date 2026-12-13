@@ -108,7 +108,7 @@ export function Members({ projectId }: { projectId: string }) {
                 <span className="text-text-primary">{m.email ?? m.user_id}</span>
                 <span className="flex items-center gap-3">
                   {m.role === "owner" ? (
-                    <span className="text-xs capitalize text-text-secondary">{m.role}</span>
+                    <span className="text-xs uppercase tracking-wide text-text-secondary">{m.role}</span>
                   ) : (
                     <select value={m.role} disabled={busy === m.user_id}
                             onChange={(e) => e.target.value === "owner"

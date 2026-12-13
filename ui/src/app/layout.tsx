@@ -1,11 +1,5 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
-
-// Geist, served from the app itself (no request to Google Fonts).
-const geistSans = localFont({ src: "./fonts/GeistVF.woff", variable: "--font-geist-sans", weight: "100 900", display: "swap" });
-const geistMono = localFont({ src: "./fonts/GeistMonoVF.woff", variable: "--font-geist-mono", weight: "100 900", display: "swap" });
-const fontVars = `${geistSans.variable} ${geistMono.variable}`;
 export const metadata: Metadata = {
   title: { default: "ShipZen", template: "%s · ShipZen" },
   description: "Internal Developer Platform",
@@ -44,8 +38,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (!session) {
     return (
       <ViewTransitions>
-        <html lang="en" suppressHydrationWarning className={fontVars}>
-          <body className="bg-mesh min-h-screen antialiased">
+        <html lang="en" suppressHydrationWarning>
+          <body className="bg-canvas-bg min-h-screen antialiased">
             <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
               {children}
               <Toaster position="bottom-right" theme="system" />
@@ -58,7 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <ViewTransitions>
-      <html lang="en" suppressHydrationWarning className={fontVars}>
+      <html lang="en" suppressHydrationWarning>
         <body className="bg-mesh min-h-screen antialiased">
           <ThemeProvider
             attribute="class"
@@ -67,14 +61,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             disableTransitionOnChange
           >
             <Navigation />
-            {/* App shell: sidebar on large screens (Navigation), top bar below that. */}
-            <div className="min-h-screen lg:pl-64">
-              <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 lg:px-10 pt-20 lg:pt-10 pb-16">
-                <PlatformBanner status={platformStatus} />
-                <main className="w-full animate-fade-in relative">
-                  {children}
-                </main>
-              </div>
+            {/* Pure Canvas Layout */}
+            <div className="w-full min-h-screen flex flex-col items-center pt-24 px-8">
+              <PlatformBanner status={platformStatus} />
+              <main className="flex-1 w-full max-w-5xl animate-fade-in z-10 relative">
+                {children}
+              </main>
             </div>
             <CommandPalette />
             <Toaster position="bottom-right" theme="system" />

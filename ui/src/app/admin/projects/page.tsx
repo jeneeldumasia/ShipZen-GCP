@@ -37,7 +37,7 @@ export default async function AdminProjectsPage({ searchParams }: { searchParams
 
       <div className="rounded-xl border border-canvas-border overflow-x-auto">
         <table className="w-full text-left text-sm text-text-secondary">
-          <thead className="bg-canvas-raised/60 text-xs font-medium text-text-secondary border-b border-canvas-border">
+          <thead className="bg-canvas-border/20 text-xs uppercase font-semibold text-text-secondary">
             <tr>
               <th className="px-6 py-4">Project</th>
               <th className="px-6 py-4">Namespace</th>
@@ -62,7 +62,7 @@ export default async function AdminProjectsPage({ searchParams }: { searchParams
                 <td className="px-6 py-4 text-right">
                   <Link
                     href={`/projects/${p.id}`}
-                    className="text-xs px-3 py-1.5 rounded-lg bg-brand text-white hover:bg-brand-hover transition-opacity"
+                    className="text-xs px-3 py-1.5 rounded-lg bg-brand text-canvas-bg hover:opacity-80 transition-opacity"
                   >
                     View
                   </Link>

@@ -49,7 +49,7 @@ export function PlatformControls({ initial }: { initial: PlatformStatus }) {
 
   return (
     <div className="card p-6 animate-fade-in" style={{ animationDuration: "0.5s" }}>
-      <h2 className="text-base font-semibold text-text-primary mb-6 flex items-center gap-2">
+      <h2 className="text-lg font-bold text-text-primary mb-6 flex items-center gap-2">
         <Megaphone size={18} className="text-brand" />
         Platform Controls
       </h2>

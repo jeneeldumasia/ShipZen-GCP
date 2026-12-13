@@ -60,13 +60,13 @@ export function RuntimeLogs({ projectId, deploymentId }: { projectId: string; de
   }, [lines]);
 
   return (
-    <section className="card mt-6 p-5">
+    <section className="max-w-5xl mx-auto mt-16">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+        <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-text-primary">
           <ScrollText size={16} /> Logs
         </h2>
         <div className="flex items-center gap-2">
-          <form onSubmit={e => { e.preventDefault(); setApplied(query.trim()); }} className="flex items-center gap-1.5 border border-canvas-border rounded-lg px-2 py-1">
+          <form onSubmit={e => { e.preventDefault(); setApplied(query.trim()); }} className="flex items-center gap-1.5 border border-canvas-border rounded px-2 py-1">
             <Search size={14} className="text-text-secondary" />
             <input
               value={query}
@@ -87,7 +87,7 @@ export function RuntimeLogs({ projectId, deploymentId }: { projectId: string; de
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
-        className="h-96 overflow-auto rounded-lg border border-canvas-border bg-zinc-950 p-3 font-mono text-xs leading-relaxed"
+        className="h-96 overflow-auto rounded border border-canvas-border bg-zinc-950 p-3 font-mono text-xs leading-relaxed"
       >
         {error && <div className="text-amber-300">{error}</div>}
         {!error && lines.length === 0 && (
