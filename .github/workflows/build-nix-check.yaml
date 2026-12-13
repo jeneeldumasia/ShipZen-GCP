@@ -77,3 +77,55 @@ jobs:
           done
           kubectl get events -n shipzen-build --field-selector type=Warning | grep nix-check || true
           kubectl delete pod -n shipzen-build -l app=nix-check --ignore-not-found --wait=false
+
+      - name: The same through Kaniko
+        run: |
+          # The real path: Kaniko (as the worker runs it) building a Dockerfile
+          # FROM the Nixpacks image whose RUN step is a trivial Nix build.
+          printf '%s\n' \
+            'FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067' \
+            "RUN grep -E '^Cap(Eff|Bnd)|^NoNewPrivs' /proc/self/status; id; env | grep -iE '^nix|^user|^home' | cut -c1-80; ls -l /dev/pts /dev/ptmx 2>&1 | head -n 4" \
+            "RUN bash -lc 'nix-build --no-out-link -E \"derivation { name = \\\"t\\\"; system = builtins.currentSystem; builder = \\\"/bin/sh\\\"; args = [ \\\"-c\\\" \\\"echo ok > \\\$out\\\" ]; }\"'" \
+            > /tmp/Dockerfile
+          cat /tmp/Dockerfile
+          kubectl create configmap -n shipzen-build nix-check-dockerfile --from-file=Dockerfile=/tmp/Dockerfile --dry-run=client -o yaml | kubectl apply -f -
+          python3 - <<'PY'
+          import ast, json, re
+          src = open("worker/builder.py").read()
+          caps = ast.literal_eval(re.search(r"KANIKO_CAPABILITIES = (\[[^\]]*\])", src).group(1))
+          kaniko = re.search(r'KANIKO_IMAGE", "([^"]+)', src).group(1)
+          base = {"runAsUser": 0, "allowPrivilegeEscalation": False, "seccompProfile": {"type": "RuntimeDefault"}}
+          variants = {
+              "kaniko-trimmed": dict(base, capabilities={"drop": ["ALL"], "add": caps}),
+              "kaniko-runtime-default": dict(base),
+          }
+          for name, sc in variants.items():
+              pod = {"apiVersion": "v1", "kind": "Pod",
+                     "metadata": {"name": f"nix-check-{name}", "namespace": "shipzen-build", "labels": {"app": "nix-check-kaniko"}},
+                     "spec": {"runtimeClassName": "gvisor", "restartPolicy": "Never", "automountServiceAccountToken": False,
+                              "serviceAccountName": "shipzen-builder-sa",
+                              "nodeSelector": {"shipzen.jeneeldumasia.codes/node-type": "builder"},
+                              "tolerations": [{"key": "shipzen.jeneeldumasia.codes/dedicated", "operator": "Equal",
+                                               "value": "builder", "effect": "NoSchedule"}],
+                              "containers": [{"name": "kaniko", "image": kaniko,
+                                              "args": ["--context=dir:///workspace", "--dockerfile=Dockerfile", "--no-push"],
+                                              "resources": {"requests": {"cpu": "500m", "memory": "1Gi"},
+                                                            "limits": {"cpu": "2", "memory": "4Gi"}},
+                                              "volumeMounts": [{"name": "ctx", "mountPath": "/workspace"}],
+                                              "securityContext": sc}],
+                              "volumes": [{"name": "ctx", "configMap": {"name": "nix-check-dockerfile"}}]}}
+              json.dump(pod, open(f"/tmp/kpod-{name}.json", "w"))
+          PY
+          kubectl delete pod -n shipzen-build -l app=nix-check-kaniko --ignore-not-found --wait=true >/dev/null
+          for f in /tmp/kpod-*.json; do kubectl apply -f "$f" || true; done
+          for i in $(seq 1 120); do
+            left=$(kubectl get pods -n shipzen-build -l app=nix-check-kaniko -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cv -E "Succeeded|Failed" || true)
+            [ "$left" = 0 ] && break
+            sleep 5
+          done
+          for p in $(kubectl get pods -n shipzen-build -l app=nix-check-kaniko -o name); do
+            echo "=== $p: $(kubectl get -n shipzen-build "$p" -o jsonpath='{.status.phase}')"
+            kubectl logs -n shipzen-build "$p" 2>&1 | grep -vE "Retrieving|Unpacking|Taking snapshot|Resolved|Using files|Built cross|Checking for|No files|Initializing|Skipping|Saving|Pushing" | tail -n 25 || true
+          done
+          kubectl delete pod -n shipzen-build -l app=nix-check-kaniko --ignore-not-found --wait=false
+          kubectl delete configmap -n shipzen-build nix-check-dockerfile --ignore-not-found
