@@ -55,7 +55,7 @@ jobs:
         run: |
           [[ "$ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::No deployment id"; exit 1; }
           state=""
-          for i in $(seq 1 90); do
+          for i in $(seq 1 180); do
             state=$(kubectl exec -i -n shipzen-system deploy/shipzen-api -c api -- python - "$ID" 2>/dev/null <<'PY' | tail -n1
           import os, sys, psycopg2
           with psycopg2.connect(os.environ["DATABASE_URL"]) as c, c.cursor() as cur:
@@ -65,9 +65,13 @@ jobs:
           PY
             )
             echo "$(date -u +%T) ${state:-unknown}"
+            # The build pod's state, while it exists (the worker deletes the Job when it ends).
+            kubectl get pods -n shipzen-build -l "job-name=build-${ID:0:8}" \
+              -o jsonpath='{range .items[*]}  pod {.metadata.name} {.status.phase} {.status.reason} {.status.message}{"\n"}{range .status.initContainerStatuses[*]}    init {.name}: waiting={.state.waiting.reason} {.state.waiting.message} running={.state.running.startedAt} exit={.state.terminated.reason}/{.state.terminated.exitCode}{"\n"}{end}{range .status.containerStatuses[*]}    {.name}: waiting={.state.waiting.reason} {.state.waiting.message} running={.state.running.startedAt} exit={.state.terminated.reason}/{.state.terminated.exitCode}{"\n"}{end}{end}' 2>/dev/null | cut -c1-400 || true
             case "${state%%|*}" in Running|Failed|missing) break ;; esac
-            sleep 20
+            sleep 10
           done
           echo "::notice title=Redeploy $NS::${state:-unknown} (deployment $ID)"
           kubectl get pods -n "$NS" -o wide || true
+          kubectl get events -n shipzen-build --field-selector type=Warning --sort-by=.lastTimestamp | tail -n 15 || true
           [ "${state%%|*}" = Running ] || exit 1
