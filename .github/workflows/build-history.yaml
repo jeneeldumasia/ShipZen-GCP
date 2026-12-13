@@ -1,0 +1,54 @@
+name: Build History
+
+# Read-only: the newest builds across all projects (when, state, kind, how long)
+# and the build nodes' versions, to see when builds last worked. No repo
+# addresses or full errors are printed, since this repo is public.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: 'gke-gcloud-auth-plugin'
+
+      - name: Configure kubectl
+        run: gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Newest builds
+        run: |
+          kubectl exec -i -n shipzen-system deploy/shipzen-api -c api -- python - 2>&1 <<'PY' | tail -n 60
+          import os, psycopg2
+          with psycopg2.connect(os.environ["DATABASE_URL"]) as c, c.cursor() as cur:
+              cur.execute("""
+                  SELECT d.created_at, d.updated_at, p.namespace, d.state, d.kind, COALESCE(d.triggered_by, ''),
+                         d.image_digest IS NOT NULL, LEFT(REGEXP_REPLACE(COALESCE(d.last_error, ''), '\\s+', ' ', 'g'), 70)
+                  FROM deployments d JOIN projects p ON p.id = d.project_id
+                  ORDER BY d.created_at DESC LIMIT 40;""")
+              for r in cur.fetchall():
+                  print(f"{r[0]:%m-%d %H:%M} {r[1]:%m-%d %H:%M} {r[2]:<22} {r[3]:<11} {r[4]:<10} {r[5]:<20} built={r[6]!s:<5} {r[7]}")
+              cur.execute("SELECT MAX(created_at) FROM deployments WHERE image_digest IS NOT NULL AND state IN ('Running','Superseded','Stopped','Sleeping');")
+              print("newest build that produced an image:", cur.fetchone()[0])
+          PY
+
+      - name: Build nodes
+        run: |
+          kubectl get nodes -o custom-columns=NAME:.metadata.name,POOL:.metadata.labels.cloud\\.google\\.com/gke-nodepool,VERSION:.status.nodeInfo.kubeletVersion,OS:.status.nodeInfo.osImage,CREATED:.metadata.creationTimestamp
+          gcloud container clusters describe shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }} --format="value(createTime,currentMasterVersion,currentNodeVersion)"
