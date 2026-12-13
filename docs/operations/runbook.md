@@ -19,6 +19,7 @@ rarely need `kubectl`.
 | **Deploy Secrets to GKE** (`deploy-secrets.yaml`) | You rotated OAuth / GitHub App / auth secrets, or set up Telegram alerts | Pushes those GitHub secrets into Secret Manager (ESO picks them up) and sends a Telegram test message if configured. |
 | **Deploy DevBox** (`deploy-devbox.yaml`) | You want the remote dev VM | See [devbox.md](devbox.md). |
 | **Disable Deletion Protection** | Before destroying the cluster manually | Turns off GKE deletion protection through Terraform. |
+| **Redeploy App** (`redeploy-app.yaml`) | A tenant app is down after a rebuild (its release points at an image the teardown deleted) and the owner can't press Redeploy | Enter the app's namespace. Queues the same redeploy the button does, as `operator:redeploy` (audit user `operator`), then waits until it is Running or Failed. |
 | **Grafana Check** (`grafana-check.yaml`) | Dashboards look wrong, or after a rebuild | Makes sure the `claude` Grafana service account (Editor) has a working token in the `observability/grafana-claude-token` Secret, then uses that token to list the dashboards and check that every one the UI links to opens. Results are run annotations. |
 | **Debug Cluster** (`debug.yaml`) | Ad-hoc | Dumps cluster state to the log. Prefer **Cluster Report**. |
 
