@@ -170,6 +170,9 @@ jobs:
     # Updating kustomization.yaml in one atomic commit avoids the race condition
     # where parallel matrix jobs clobber each other's tag updates.
     needs: build-and-push
+    # Without this a run started by hand never pins its tags: tests is skipped
+    # outside a push, and a skipped job anywhere upstream skips this one.
+    if: ${{ !cancelled() && needs.build-and-push.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
