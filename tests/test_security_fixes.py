@@ -210,7 +210,8 @@ def test_only_kaniko_runs_as_root():
             if c["name"] == "kaniko":
                 assert sc["allowPrivilegeEscalation"] is False
                 continue
-            assert sc["runAsNonRoot"] is True and sc["runAsUser"] == 1000
+            # 1001 is the buildpacks builder image's own non-root user.
+            assert sc["runAsNonRoot"] is True and sc["runAsUser"] == (1001 if c["name"] == "buildpacks" else 1000)
             assert sc["capabilities"]["drop"] == ["ALL"] and sc["allowPrivilegeEscalation"] is False
             assert {"name": "HOME", "value": "/tmp"} in c["env"]
             script = " ".join(c.get("command", []) + c.get("args", []))

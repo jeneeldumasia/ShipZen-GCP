@@ -44,6 +44,10 @@ KANIKO_SECURITY = {
     "capabilities": {"drop": ["ALL"], "add": KANIKO_CAPABILITIES},
     "seccompProfile": {"type": "RuntimeDefault"},
 }
+# The buildpacks builder image's own user (cnb, 1001, group 1000). The
+# lifecycle needs its user in /etc/passwd and can't switch users without root,
+# so it runs as this one: unprivileged, no capabilities, like UNPRIVILEGED.
+BUILDPACKS_SECURITY = {**UNPRIVILEGED, "runAsUser": 1001, "runAsGroup": 1000}
 # The images have no user 1000: give git a writable HOME, and git
 # an identity so it never has to look the UID up in /etc/passwd.
 UNPRIVILEGED_ENV = [
@@ -298,6 +302,8 @@ class BuildpacksBuilder(Builder):
         # .git is removed so the repo's history never ends up in the image.
         setup_script = """
 set -e
+# Group-writable, so the buildpacks user (same group) can write the app folder.
+umask 0002
 git clone --depth=1 --branch "$GIT_BRANCH" "$GIT_REPO_URL" /workspace
 rm -rf /workspace/.git
 cd "$BUILD_DIR"
@@ -309,16 +315,16 @@ for key in $PLATFORM_ENV_KEYS; do printf '%s' "$(printenv "PLATFORM_ENV_$key")" 
 cat << 'EOF' > server.cjs
 """ + STATIC_SERVER_JS + """EOF
 """
-        # creator runs detect, analyze, restore, build and export in one go and
-        # would switch to the builder's own user (1001) for the build phases,
-        # which an unprivileged container can't do; -uid/-gid keep it on 1000.
-        # It pushes to shipzen-staging with the per-build credential. No shared
+        # creator runs detect, analyze, restore, build and export in one go. It
+        # runs as the builder image's own non-root user (BUILDPACKS_SECURITY):
+        # it can't switch users without root, and looks its user up in
+        # /etc/passwd, so it can't run as 1000 either. It pushes to shipzen-staging with the per-build credential. No shared
         # cache: one tenant could poison another's layers. The digest it pushed
         # goes to the termination message for the worker.
         build_script = r"""
 set -euo pipefail
 /cnb/lifecycle/creator -app="$APP_DIR" -layers=/layers -platform=/platform \
-  -uid="$(id -u)" -gid="$(id -g)" -report=/layers/report.toml -log-level=info "$IMAGE"
+  -report=/layers/report.toml -log-level=info "$IMAGE"
 digest=$(sed -n 's/^ *digest = "\(sha256:[0-9a-f]\{64\}\)".*/\1/p' /layers/report.toml | head -n 1)
 if [ -z "$digest" ]; then echo "The build didn't report the digest of the image it pushed" >&2; exit 1; fi
 printf '%s' "$digest" > /dev/termination-log
@@ -391,7 +397,7 @@ echo "Pushed $digest"
                                     {"name": "platform", "mountPath": "/platform"},
                                     {"name": "layers", "mountPath": "/layers"},
                                 ],
-                                "securityContext": dict(UNPRIVILEGED)
+                                "securityContext": dict(BUILDPACKS_SECURITY)
                             }
                         ],
                         "volumes": [
