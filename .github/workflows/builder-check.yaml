@@ -1,0 +1,115 @@
+name: Builder Check
+
+# Can Railpack (Railway's zero-config builder, which doesn't use Nix) build
+# apps on the gVisor build pool with rootless BuildKit? Builds some of
+# Railpack's own public examples in throwaway pods, with nothing pushed, and
+# reports each result. Nothing from a tenant is used.
+
+on:
+  workflow_dispatch:
+    inputs:
+      examples:
+        description: Railpack examples to build (space-separated)
+        default: "staticfile-index node-vite-react"
+      seccomp:
+        description: Seccomp profiles to try for BuildKit (space-separated, RuntimeDefault and/or Unconfined)
+        default: "RuntimeDefault Unconfined"
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  RAILPACK_VERSION: v0.46.1
+  RAILPACK_SHA256: 3430e5a918f53b8a55aa3a9ee7f8265c1438947ecc587bc7491397cf1d372a60
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.2-rootless
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: 'gke-gcloud-auth-plugin'
+
+      - name: Configure kubectl
+        run: gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Build the examples
+        env:
+          EXAMPLES: ${{ inputs.examples }}
+          SECCOMP: ${{ inputs.seccomp }}
+        run: |
+          for e in $EXAMPLES; do [[ "$e" =~ ^[a-z0-9-]+$ ]] || { echo "::error::Bad example name"; exit 1; }; done
+          for s in $SECCOMP; do [[ "$s" =~ ^(RuntimeDefault|Unconfined)$ ]] || { echo "::error::Bad seccomp"; exit 1; }; done
+          python3 - <<'PY'
+          import json, os, re
+          src = open("worker/builder.py").read()
+          clone_image = re.search(r'GIT_CLONE_IMAGE", "([^"]+)', src).group(1)
+          version = os.environ["RAILPACK_VERSION"]
+          url = (f"https://github.com/railwayapp/railpack/releases/download/{version}/"
+                 f"railpack-{version}-x86_64-unknown-linux-musl.tar.gz")
+          unpriv = {"runAsUser": 1000, "runAsGroup": 1000, "runAsNonRoot": True, "allowPrivilegeEscalation": False,
+                    "capabilities": {"drop": ["ALL"]}, "seccompProfile": {"type": "RuntimeDefault"}}
+          i = 0
+          for ex in os.environ["EXAMPLES"].split():
+              for sec in os.environ["SECCOMP"].split():
+                  i += 1
+                  name = f"builder-check-{i}"
+                  env = [{"name": "EXAMPLE", "value": ex}, {"name": "HOME", "value": "/workspace/home"}]
+                  pod = {"apiVersion": "v1", "kind": "Pod",
+                         "metadata": {"name": name, "namespace": "shipzen-build", "labels": {"app": "builder-check"},
+                                      "annotations": {"example": ex, "seccomp": sec}},
+                         "spec": {"runtimeClassName": "gvisor", "restartPolicy": "Never", "automountServiceAccountToken": False,
+                                  "serviceAccountName": "shipzen-builder-sa",
+                                  "nodeSelector": {"shipzen.jeneeldumasia.codes/node-type": "builder"},
+                                  "tolerations": [{"key": "shipzen.jeneeldumasia.codes/dedicated", "operator": "Equal",
+                                                   "value": "builder", "effect": "NoSchedule"}],
+                                  "initContainers": [{
+                                      "name": "prepare", "image": clone_image,
+                                      "command": ["/bin/sh", "-c", open("scripts/builder-check-prepare.sh").read()],
+                                      "env": env + [{"name": "RAILPACK_URL", "value": url},
+                                                    {"name": "RAILPACK_SHA256", "value": os.environ["RAILPACK_SHA256"]}],
+                                      "resources": {"requests": {"cpu": "250m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "1Gi"}},
+                                      "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"}],
+                                      "securityContext": unpriv}],
+                                  "containers": [{
+                                      "name": "buildkit", "image": os.environ["BUILDKIT_IMAGE"],
+                                      "command": ["/bin/sh", "-c", open("scripts/builder-check-build.sh").read()],
+                                      "env": env + [{"name": "BUILDKITD_FLAGS", "value": "--oci-worker-no-process-sandbox"},
+                                                    {"name": "RAILPACK_FRONTEND", "value": f"ghcr.io/railwayapp/railpack-frontend:{version}"}],
+                                      "resources": {"requests": {"cpu": "1", "memory": "2Gi"}, "limits": {"cpu": "2", "memory": "4Gi"}},
+                                      "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"},
+                                                       {"name": "buildkitd", "mountPath": "/home/user/.local/share/buildkit"}],
+                                      # Rootless BuildKit: uid 1000, no added capabilities. It needs a user
+                                      # namespace (newuidmap is setuid), hence privilege escalation is allowed.
+                                      "securityContext": {"runAsUser": 1000, "runAsGroup": 1000, "runAsNonRoot": True,
+                                                          "allowPrivilegeEscalation": True,
+                                                          "seccompProfile": {"type": sec}}}],
+                                  "volumes": [{"name": "workspace", "emptyDir": {}}, {"name": "buildkitd", "emptyDir": {}}]}}
+                  json.dump(pod, open(f"/tmp/pod-{i}.json", "w"))
+          PY
+          kubectl delete pod -n shipzen-build -l app=builder-check --ignore-not-found --wait=true >/dev/null
+          for f in /tmp/pod-*.json; do kubectl apply -f "$f" || true; done
+          for i in $(seq 1 160); do
+            left=$(kubectl get pods -n shipzen-build -l app=builder-check -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cv -E "Succeeded|Failed" || true)
+            [ "$left" = 0 ] && break
+            sleep 10
+          done
+          for p in $(kubectl get pods -n shipzen-build -l app=builder-check -o name); do
+            echo "=== $(kubectl get -n shipzen-build "$p" -o jsonpath='{.metadata.annotations.example} seccomp={.metadata.annotations.seccomp}: {.status.phase}')"
+            kubectl get -n shipzen-build "$p" -o jsonpath='{range .status.initContainerStatuses[*]}init {.name}: {.state.terminated.reason} {.state.terminated.message}{.state.waiting.reason}{"\n"}{end}' || true
+            kubectl get -n shipzen-build "$p" -o jsonpath='{range .status.containerStatuses[*]}{.name}: {.state.terminated.reason} {.state.waiting.reason}{"\n"}{.state.terminated.message}{"\n"}{end}' || true
+          done
+          kubectl get events -n shipzen-build --field-selector type=Warning | grep builder-check | grep -v FailedScheduling || true
+          kubectl delete pod -n shipzen-build -l app=builder-check --ignore-not-found --wait=false
