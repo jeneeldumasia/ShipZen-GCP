@@ -1,0 +1,79 @@
+name: Build Nix Check
+
+# Can Nix, as a Nixpacks build runs it inside Kaniko, build a trivial
+# derivation on the build pool? Starts one root pod per security setting on
+# the gVisor build nodes, with the Nixpacks base image, and reports each one's
+# result. Nothing from a tenant is used, so the output holds nothing private.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: 'gke-gcloud-auth-plugin'
+
+      - name: Configure kubectl
+        run: gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Try each security setting
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          sys.path.insert(0, "worker")
+          import ast, re
+          src = open("worker/builder.py").read()
+          caps = ast.literal_eval(re.search(r"KANIKO_CAPABILITIES = (\[[^\]]*\])", src).group(1))
+          base = {"runAsUser": 0, "allowPrivilegeEscalation": False, "seccompProfile": {"type": "RuntimeDefault"}}
+          variants = {
+              "trimmed": dict(base, capabilities={"drop": ["ALL"], "add": caps}),
+              "trimmed-plus-mknod-netraw": dict(base, capabilities={"drop": ["ALL"], "add": caps + ["MKNOD", "NET_RAW"]}),
+              "runtime-default": dict(base),
+              "default-privesc-allowed": {"runAsUser": 0, "seccompProfile": {"type": "RuntimeDefault"}},
+          }
+          for name, sc in variants.items():
+              pod = {"apiVersion": "v1", "kind": "Pod",
+                     "metadata": {"name": f"nix-check-{name}", "namespace": "shipzen-build", "labels": {"app": "nix-check"}},
+                     "spec": {"runtimeClassName": "gvisor", "restartPolicy": "Never", "automountServiceAccountToken": False,
+                              "serviceAccountName": "shipzen-builder-sa",
+                              "nodeSelector": {"shipzen.jeneeldumasia.codes/node-type": "builder"},
+                              "tolerations": [{"key": "shipzen.jeneeldumasia.codes/dedicated", "operator": "Equal",
+                                               "value": "builder", "effect": "NoSchedule"}],
+                              "containers": [{"name": "nix", "image": "ghcr.io/railwayapp/nixpacks:ubuntu-1745885067",
+                                              "command": ["/bin/bash", "-lc", open("scripts/nix-check.sh").read()],
+                                              "resources": {"requests": {"cpu": "250m", "memory": "512Mi"},
+                                                            "limits": {"cpu": "1", "memory": "2Gi"}},
+                                              "securityContext": sc}]}}
+              json.dump(pod, open(f"/tmp/pod-{name}.json", "w"))
+          PY
+          kubectl delete pod -n shipzen-build -l app=nix-check --ignore-not-found --wait=true >/dev/null
+          for f in /tmp/pod-*.json; do kubectl apply -f "$f"; done
+          for i in $(seq 1 120); do
+            left=$(kubectl get pods -n shipzen-build -l app=nix-check -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cv -E "Succeeded|Failed")
+            [ "$left" = 0 ] && break
+            sleep 5
+          done
+          for p in $(kubectl get pods -n shipzen-build -l app=nix-check -o name); do
+            echo "=== $p: $(kubectl get -n shipzen-build "$p" -o jsonpath='{.status.phase}')"
+            kubectl get -n shipzen-build "$p" -o jsonpath='{.status.containerStatuses[0].state.terminated.message}{.status.containerStatuses[0].state.waiting.reason}' || true
+            echo
+          done
+          kubectl get events -n shipzen-build --field-selector type=Warning | grep nix-check || true
+          kubectl delete pod -n shipzen-build -l app=nix-check --ignore-not-found --wait=false
