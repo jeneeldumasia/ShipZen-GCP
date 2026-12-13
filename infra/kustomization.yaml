@@ -11,14 +11,14 @@ resources:
   - ui/
 images:
   - name: shipzen-api
-    newTag: sha-9dfdfa9
+    newTag: sha-283c38c
 
   - name: shipzen-controller
-    newTag: sha-9dfdfa9
+    newTag: sha-283c38c
 
   - name: shipzen-worker
-    newTag: sha-9dfdfa9
+    newTag: sha-283c38c
 
   - name: shipzen-ui
-    newTag: sha-9dfdfa9
+    newTag: sha-283c38c
 
