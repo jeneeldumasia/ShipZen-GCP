@@ -57,9 +57,8 @@ jobs:
           state=""
           for i in $(seq 1 90); do
             state=$(kubectl exec -i -n shipzen-system deploy/shipzen-api -c api -- python - "$ID" 2>/dev/null <<'PY' | tail -n1
-          import sys
-          from database import get_connection
-          with get_connection() as c, c.cursor() as cur:
+          import os, sys, psycopg2
+          with psycopg2.connect(os.environ["DATABASE_URL"]) as c, c.cursor() as cur:
               cur.execute("SELECT state, COALESCE(last_error, '') FROM deployments WHERE deployment_id = %s;", (sys.argv[1],))
               r = cur.fetchone()
               print(f"{r[0]}|{r[1]}" if r else "missing|")
