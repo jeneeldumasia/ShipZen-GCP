@@ -1,0 +1,79 @@
+name: Build Pod Check
+
+# Start a throwaway pod in shipzen-build shaped like a build's clone step (same
+# image, node pool, gVisor runtime, user and network policy) and check that it
+# can reach GitHub and clone a public repo. Once with gVisor, once without, to
+# tell a sandbox problem from a network one. Only this public repo is cloned,
+# so the output holds nothing private.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: 'gke-gcloud-auth-plugin'
+
+      - name: Configure kubectl
+        run: gcloud container clusters get-credentials shipzen-cluster --zone us-central1-c --project ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Builder nodes
+        run: |
+          kubectl get nodes -l shipzen.jeneeldumasia.codes/node-type=builder -o wide || true
+          kubectl get runtimeclass || true
+          kubectl get networkpolicy -n shipzen-build || true
+
+      - name: Clone from a build-shaped pod
+        run: |
+          IMAGE=$(python3 -c "import re;print(re.search(r'GIT_CLONE_IMAGE\", \"([^\"]+)', open('worker/builder.py').read()).group(1))")
+          echo "image: $IMAGE"
+          for runtime in gvisor none; do
+            name=build-check-$runtime
+            rc=""; [ "$runtime" = gvisor ] && rc='"runtimeClassName": "gvisor",'
+            cat > /tmp/pod.json <<JSON
+          {"apiVersion": "v1", "kind": "Pod",
+           "metadata": {"name": "$name", "namespace": "shipzen-build", "labels": {"app": "build-check"}},
+           "spec": {$rc
+             "restartPolicy": "Never", "automountServiceAccountToken": false,
+             "serviceAccountName": "shipzen-builder-sa",
+             "nodeSelector": {"shipzen.jeneeldumasia.codes/node-type": "builder"},
+             "tolerations": [{"key": "shipzen.jeneeldumasia.codes/dedicated", "operator": "Equal", "value": "builder", "effect": "NoSchedule"}],
+             "containers": [{"name": "setup", "image": "$IMAGE",
+               "command": ["sh", "-c", "id; ls -ld /workspace; echo '--- dns'; nslookup github.com 2>&1 | tail -n 3; echo '--- https'; wget -q -O /dev/null -T 15 https://github.com && echo https ok || echo https failed; echo '--- ls-remote'; git ls-remote https://github.com/jeneeldumasia/ShipZen-GCP HEAD 2>&1 | cut -c1-200; echo '--- clone'; git clone --depth=1 https://github.com/jeneeldumasia/ShipZen-GCP /workspace/t 2>&1 | tail -n 5; echo clone exit \$?; ls /workspace/t | head -n 3"],
+               "env": [{"name": "HOME", "value": "/tmp"}, {"name": "GIT_TERMINAL_PROMPT", "value": "0"}],
+               "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "1Gi"}},
+               "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"}],
+               "securityContext": {"runAsUser": 1000, "runAsGroup": 1000, "runAsNonRoot": true, "allowPrivilegeEscalation": false,
+                 "capabilities": {"drop": ["ALL"]}, "seccompProfile": {"type": "RuntimeDefault"}}}],
+             "volumes": [{"name": "workspace", "emptyDir": {"sizeLimit": "1Gi"}}]}}
+          JSON
+            echo "=== $runtime ==="
+            kubectl delete pod -n shipzen-build "$name" --ignore-not-found --wait=true >/dev/null
+            kubectl apply -f /tmp/pod.json || continue
+            for i in $(seq 1 60); do
+              phase=$(kubectl get pod -n shipzen-build "$name" -o jsonpath='{.status.phase}')
+              case "$phase" in Succeeded|Failed) break ;; esac
+              sleep 5
+            done
+            echo "phase: $phase"
+            kubectl logs -n shipzen-build "$name" | head -n 40 || true
+            kubectl get events -n shipzen-build --field-selector involvedObject.name="$name",type=Warning || true
+            kubectl delete pod -n shipzen-build "$name" --ignore-not-found --wait=false
+          done
