@@ -128,8 +128,8 @@ export default function NewDeploymentPage() {
           <Rocket size={20} className="text-brand" />
         </div>
         <div>
-          <h1 className="text-xl font-semibold text-text-primary">New deployment</h1>
-          <p className="text-sm text-text-secondary">Pick a repository and branch, and ShipZen builds and ships it.</p>
+          <h1 className="text-xl font-semibold text-text-primary">New Deployment</h1>
+          <p className="text-sm text-text-secondary">Paste your repo — the platform handles the rest</p>
         </div>
       </div>
 
@@ -264,7 +264,7 @@ export default function NewDeploymentPage() {
           {showAdvanced && (
             <div className="mt-4 pt-4 border-t border-canvas-border space-y-4 animate-fade-in">
               <div>
-                <label htmlFor="deploy-port" className="block text-sm font-medium text-text-primary mb-1.5">Container port</label>
+                <label htmlFor="deploy-port" className="block text-sm font-medium text-text-primary mb-1.5">Container Port</label>
                 <input
                   id="deploy-port"
                   type="number"
@@ -324,7 +324,7 @@ export default function NewDeploymentPage() {
             {loading ? <Loader2 size={14} className="animate-spin" /> : <Rocket size={14} />}
             {loading ? "Submitting…" : "Deploy"}
           </button>
-          <Link href={`/projects/${projectId}`} className="btn-secondary">Cancel</Link>
+          <Link href={`/projects/${projectId}`} className="btn-ghost">Cancel</Link>
         </div>
       </form>
     </div>

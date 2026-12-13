@@ -15,7 +15,7 @@ export function CopyErrorButton({ text }: { text: string }) {
   return (
     <button
       onClick={handleCopy}
-      className="flex items-center gap-1 text-xs px-2 py-1 border border-red-500/30 rounded-md bg-red-500/10 hover:bg-red-500/20 transition-colors font-medium"
+      className="ml-auto flex items-center gap-1 text-xs px-2 py-1 border border-red-500/30 rounded bg-red-500/10 hover:bg-red-500/20 transition-colors uppercase tracking-widest font-bold"
       title="Copy Error Log"
     >
       {copied ? <Check size={14} /> : <Copy size={14} />}

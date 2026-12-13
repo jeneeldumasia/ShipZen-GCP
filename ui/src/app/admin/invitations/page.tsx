@@ -115,14 +115,14 @@ export default function AdminInvitationsPage() {
           </select>
         </label>
         <button type="submit" disabled={busy || !who.trim()}
-          className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90 disabled:opacity-50">
+          className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-canvas-bg hover:bg-brand-hover disabled:opacity-50">
           {busy ? "Inviting…" : "Invite"}
         </button>
       </form>
 
       <div className="rounded-xl border border-canvas-border bg-canvas-bg/40 overflow-x-auto backdrop-blur-xl shadow-2xl">
         <table className="w-full text-left text-sm text-text-secondary">
-          <thead className="bg-canvas-raised/60 text-xs font-medium text-text-secondary border-b border-canvas-border">
+          <thead className="bg-canvas-border/50 text-xs uppercase font-semibold text-text-primary">
             <tr>
               <th className="px-6 py-4">Invited</th>
               <th className="px-6 py-4">Role</th>

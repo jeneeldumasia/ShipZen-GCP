@@ -30,10 +30,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div>
-      {/* Admin pages as tabs on small screens; the main sidebar lists them on large ones. */}
+    <div className="flex flex-col md:flex-row gap-8">
+      {/* Admin Sidebar */}
       <AdminSidebar />
-      <div className="min-w-0">{children}</div>
+
+      {/* Admin Content */}
+      <div className="flex-1 min-w-0">
+        {children}
+      </div>
     </div>
   );
 }

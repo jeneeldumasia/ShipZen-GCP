@@ -142,7 +142,7 @@ export function EnvVars({ projectId }: { projectId: string }) {
               spellCheck={false}
               autoComplete="off"
               placeholder={"DATABASE_URL=postgres://...\nAPI_KEY=..."}
-              className="w-full bg-canvas-raised border border-canvas-border rounded px-3 py-2 text-xs font-mono focus:outline-none focus:border-brand"
+              className="w-full bg-black/5 dark:bg-white/5 border border-canvas-border rounded px-3 py-2 text-xs font-mono focus:outline-none focus:border-brand"
             />
             {parsed && (
               <div className="text-xs text-text-secondary space-y-1">
@@ -181,7 +181,7 @@ export function EnvVars({ projectId }: { projectId: string }) {
               value={newKey}
               onChange={e => setNewKey(e.target.value.toUpperCase())}
               placeholder="API_KEY"
-              className="w-full bg-canvas-raised border border-canvas-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-brand"
+              className="w-full bg-black/5 dark:bg-white/5 border border-canvas-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-brand"
             />
           </div>
           <div className="flex-1">
@@ -192,7 +192,7 @@ export function EnvVars({ projectId }: { projectId: string }) {
               value={newVal}
               onChange={e => setNewVal(e.target.value)}
               placeholder="••••••••••••••••"
-              className="w-full bg-canvas-raised border border-canvas-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-brand"
+              className="w-full bg-black/5 dark:bg-white/5 border border-canvas-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-brand"
             />
           </div>
           <button
@@ -212,10 +212,10 @@ export function EnvVars({ projectId }: { projectId: string }) {
         ) : (
           <div className="border border-canvas-border rounded-lg overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-canvas-raised">
+              <thead className="bg-black/5 dark:bg-white/5">
                 <tr>
-                  <th className="text-left px-4 py-2 font-medium text-text-secondary text-xs">Key</th>
-                  <th className="text-left px-4 py-2 font-medium text-text-secondary text-xs">Value</th>
+                  <th className="text-left px-4 py-2 font-semibold text-text-secondary text-xs uppercase tracking-wide">Key</th>
+                  <th className="text-left px-4 py-2 font-semibold text-text-secondary text-xs uppercase tracking-wide">Value</th>
                   <th className="px-4 py-2"></th>
                 </tr>
               </thead>
@@ -244,10 +244,10 @@ export function EnvVars({ projectId }: { projectId: string }) {
 
       {deletingKey && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-canvas-card border border-canvas-border rounded-xl shadow-2xl max-w-sm w-full p-6 animate-fade-in" style={{ animationDuration: '0.2s' }}>
-            <div className="flex items-center gap-3 mb-4 text-red-500">
-              <div className="p-2 bg-red-500/10 rounded-full">
-                <Trash2 size={20} className="text-red-500" />
+          <div className="bg-canvas-bg border border-canvas-border rounded-2xl shadow-2xl max-w-sm w-full p-6 animate-fade-in" style={{ animationDuration: '0.2s' }}>
+            <div className="flex items-center gap-3 mb-4 text-danger">
+              <div className="p-2 bg-danger/10 rounded-full">
+                <Trash2 size={20} className="text-danger" />
               </div>
               <h2 className="text-xl font-bold text-text-primary tracking-tight">Delete Variable</h2>
             </div>

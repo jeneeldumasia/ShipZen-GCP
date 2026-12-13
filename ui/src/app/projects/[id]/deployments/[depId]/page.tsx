@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Terminal, ExternalLink, GitCommitHorizontal, GitBranch, User, Clock, Hash, Plug, Radio } from "lucide-react";
-import { StatusBadge } from "@/components/StatusBadge";
+import { ArrowLeft, Terminal } from "lucide-react";
 import type { Metadata } from "next";
 import { api, canWrite, describeTrigger, isNotFound, releaseUrl, shownState } from "@/lib/api";
 import { LocalTime } from "@/components/LocalTime";
@@ -18,6 +17,44 @@ import { RuntimeLogs } from "./RuntimeLogs";
 import { AppMetrics } from "./AppMetrics";
 
 export const dynamic = "force-dynamic";
+
+function Pulse({ state, url }: { state: string, url?: string }) {
+  const isFailed = state === "Failed";
+  const isLive = state === "Ready" || state === "Running" || state === "Success";
+  const isActive = ["Queued", "Building", "Deploying", "Verifying"].includes(state);
+
+  return (
+    <div className="flex flex-col items-center justify-center py-32 relative w-full max-w-2xl mx-auto">
+      {/* The Aura */}
+      <div className={`absolute inset-0 blur-3xl opacity-20 -z-10 rounded-full transition-all duration-1000 ${
+        isFailed ? "bg-red-500" : isLive ? "bg-emerald-500" : isActive ? "bg-brand" : "bg-transparent"
+      }`} />
+      
+      {/* The Core Ring */}
+      <div className={`relative w-64 h-64 rounded-full flex flex-col items-center justify-center border-2 transition-all duration-[2000ms] ease-out ${
+        isFailed ? "border-red-500 scale-95" : isLive ? "border-emerald-500 scale-105" : isActive ? "border-brand scale-100" : "border-canvas-border"
+      }`}>
+        
+        <h2 className={`text-4xl font-display font-bold uppercase tracking-widest ${
+          isFailed ? "text-red-500" : isLive ? "text-emerald-500" : isActive ? "text-text-primary" : "text-text-secondary"
+        }`}>
+          {state}
+        </h2>
+      </div>
+
+      {isLive && url && (
+        <a 
+          href={url} 
+          target="_blank" 
+          rel="noopener noreferrer"
+          className="mt-16 text-3xl font-display font-bold text-text-primary hover:text-brand transition-colors border-b-2 border-transparent hover:border-brand pb-1"
+        >
+          {url.replace("https://", "").replace("http://", "")}
+        </a>
+      )}
+    </div>
+  );
+}
 
 // The tab shows the state ("Building · my-app"), and it updates with the
 // page's live refresh, so a build can be watched from another tab.
@@ -59,43 +96,19 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
     ? undefined
     : (await api.builds.list(params.id, params.depId).catch(() => []))[0];
 
-  const shown = shownState(deployment);
-  const isRunning = deployment.state === "Running" && !standby;
-  const title = deployment.commit_message?.split("\n")[0] || deployment.repo_url.replace(/^https?:\/\/(www\.)?github\.com\//, "");
-
   return (
     <div className="w-full animate-fade-in relative">
       {needsLiveUpdates && <AutoRefresh projectId={params.id} deploymentId={params.depId} />}
 
-      <Link href={`/projects/${params.id}`} className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary mb-5 group">
-        <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition-transform" />
-        {project.name}
-      </Link>
-
       {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between mb-6">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight text-text-primary truncate max-w-full" title={deployment.commit_message ?? undefined}>
-              {title}
-            </h1>
-            <StatusBadge status={shown} size="md" />
-            {isLiveRelease && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">
-                <Radio size={12} /> Live release
-              </span>
-            )}
-            {deployment.kind === "preview" && (
-              <span className="rounded-full border border-canvas-border px-2 py-0.5 text-xs text-text-secondary">
-                Preview{deployment.pr_number ? ` · PR #${deployment.pr_number}` : ""}
-              </span>
-            )}
-          </div>
-          <p className="mt-1.5 font-mono text-sm text-text-muted truncate">{deployment.repo_url}</p>
-        </div>
+      <div className="flex items-center justify-between mb-16">
+        <Link href={`/projects/${params.id}`} className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-text-secondary hover:text-text-primary transition-colors group">
+          <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
+          {project.name}
+        </Link>
 
         {writable && (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-4">
             {isActive ? (
               <CancelDeployButton projectId={params.id} deploymentId={params.depId} />
             ) : (
@@ -107,91 +120,61 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
         )}
       </div>
 
-      {/* Summary: progress and the app's address, then the details */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <section className="card lg:col-span-2 p-6 flex flex-col gap-6">
-          <ProgressBar state={deployment.state} />
-
-          {isRunning && (
-            <div className="flex flex-col gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                  </span>
-                  Running
-                </p>
-                <p className="mt-1 truncate font-mono text-sm text-text-primary">{appUrl.replace(/^https?:\/\//, "")}</p>
-              </div>
-              <a href={appUrl} target="_blank" rel="noopener noreferrer" className="btn-primary shrink-0">
-                Visit app <ExternalLink size={14} aria-hidden="true" />
-                <span className="sr-only">(opens in a new tab)</span>
-              </a>
-            </div>
+      <div className="text-center mb-8">
+        {deployment.commit_message && (
+          <p className="text-lg text-text-primary mb-1 truncate" title={deployment.commit_message}>
+            {deployment.commit_message.split("\n")[0]}
+          </p>
+        )}
+        <p className={`font-mono text-text-secondary ${deployment.commit_message ? "text-sm opacity-75" : "text-lg opacity-50"}`}>{deployment.repo_url}</p>
+        <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-secondary mt-2">
+          {deployment.commit_sha && (
+            deployment.commit_url
+              ? <a href={deployment.commit_url} target="_blank" rel="noopener noreferrer" className="font-mono hover:text-brand">{deployment.commit_sha.slice(0, 7)}</a>
+              : <span className="font-mono">{deployment.commit_sha.slice(0, 7)}</span>
           )}
-
-          {standby && (
-            <div className="rounded-lg border border-canvas-border bg-canvas-raised/50 p-4 text-sm text-text-secondary">
-              <p className="font-semibold text-text-primary mb-1">Earlier release, not running</p>
-              <p>
-                A newer release went live, so this one was scaled down and its address no longer answers.
-                It&apos;s kept as a rollback target: Rollback on the project page returns to the most recent
-                earlier release.
-              </p>
-            </div>
-          )}
-
-          {isActive && (
-            <p className="text-sm text-text-secondary">
-              {deployment.state === "Queued" ? "Waiting for a builder. " : `${deployment.state}... `}
-              This page updates by itself.
-            </p>
-          )}
-        </section>
-
-        <section className="card p-5">
-          <h2 className="text-sm font-semibold text-text-primary mb-4">Details</h2>
-          <dl className="space-y-3 text-sm">
-            {deployment.commit_sha && (
-              <Detail icon={GitCommitHorizontal} label="Commit">
-                {deployment.commit_url
-                  ? <a href={deployment.commit_url} target="_blank" rel="noopener noreferrer" className="font-mono text-brand hover:underline">{deployment.commit_sha.slice(0, 7)}</a>
-                  : <span className="font-mono">{deployment.commit_sha.slice(0, 7)}</span>}
-              </Detail>
-            )}
-            {deployment.branch && <Detail icon={GitBranch} label="Branch"><span className="font-mono">{deployment.branch}</span></Detail>}
-            {(deployment.commit_author || deployment.triggered_by) && (
-              <Detail icon={User} label="By">
-                {deployment.commit_author ?? ""}
-                {deployment.triggered_by && deployment.kind !== "preview" && (
-                  <span className="text-text-muted">{deployment.commit_author ? " · " : ""}{describeTrigger(deployment.triggered_by)}</span>
-                )}
-              </Detail>
-            )}
-            {deployment.created_at && <Detail icon={Clock} label="Started"><LocalTime iso={deployment.created_at} /></Detail>}
-            <Detail icon={Plug} label="Port"><span className="font-mono">{deployment.port}</span></Detail>
-            <Detail icon={Hash} label="ID"><span className="font-mono text-text-secondary" title={deployment.deployment_id}>{shortId}</span></Detail>
-          </dl>
-        </section>
+          {deployment.branch && <span>on {deployment.branch}</span>}
+          {deployment.commit_author && <span>by {deployment.commit_author}</span>}
+          {deployment.kind === "preview" && <span>· preview{deployment.pr_number ? ` for PR #${deployment.pr_number}` : ""}</span>}
+          {deployment.triggered_by && deployment.kind !== "preview" && <span>· {describeTrigger(deployment.triggered_by)}</span>}
+          {deployment.created_at && <span>· started <LocalTime iso={deployment.created_at} /></span>}
+        </p>
+        <p className="text-xs font-mono text-text-secondary uppercase tracking-widest mt-2">
+          {shortId} • PORT {deployment.port}{isLiveRelease && " • LIVE RELEASE"}
+        </p>
       </div>
+
+      <ProgressBar state={deployment.state} />
+
+      {/* The Pulse */}
+      {deployment.state === "Running" && !standby && <Pulse state={deployment.state} url={appUrl} />}
+      {standby && (
+        <div className="max-w-2xl mx-auto mt-16 p-6 border border-canvas-border text-sm text-text-secondary text-center">
+          <p className="font-semibold text-text-primary mb-1">Earlier release, not running</p>
+          <p>
+            A newer release went live, so this one was scaled down and its address no longer answers.
+            It&apos;s kept as a rollback target: Rollback on the project page returns to the most recent
+            earlier release.
+          </p>
+        </div>
+      )}
 
       {/* Error state */}
       {deployment.state === "Failed" && deployment.last_error && (
-        <div className="mt-6 rounded-xl border border-red-500/30 bg-red-500/5 overflow-hidden">
-          <div className="flex items-center gap-2 px-5 py-3 border-b border-red-500/20 text-sm font-semibold text-red-600 dark:text-red-400">
-            <Terminal size={15} /> Why it failed
-            <span className="ml-auto"><CopyErrorButton text={deployment.last_error} /></span>
+        <div className="max-w-2xl mx-auto mt-8 p-6 border border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400 font-mono text-sm">
+          <div className="flex items-center gap-2 mb-2 font-bold uppercase tracking-widest text-xs">
+            <Terminal size={14} /> Critical Failure
+            <CopyErrorButton text={deployment.last_error} />
           </div>
-          <div className="px-5 py-4 whitespace-pre-wrap font-mono text-sm text-red-700 dark:text-red-300">{deployment.last_error}</div>
+          <div className="whitespace-pre-wrap">{deployment.last_error}</div>
         </div>
       )}
 
       {/* What ShipZen worked out about this build (diagnosis, automatic fixes) */}
       {deployment.notes && deployment.notes.length > 0 && (
-        <div className="mt-6 space-y-2">
+        <div className="max-w-2xl mx-auto mt-8 space-y-2">
           {deployment.notes.map((n, i) => (
-            <div key={i} className={`p-4 rounded-xl border text-sm ${n.type === "auto_fix" ? "border-brand/30 bg-brand/5" : "border-amber-500/30 bg-amber-500/10"}`}>
+            <div key={i} className={`p-4 border text-sm ${n.type === "auto_fix" ? "border-brand/30 bg-brand/5" : "border-amber-500/30 bg-amber-500/10"}`}>
               <div className="font-semibold text-text-primary">{n.message}</div>
               {n.suggestion && <div className="text-text-secondary mt-1">Fix: {n.suggestion}</div>}
             </div>
@@ -200,7 +183,7 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
       )}
 
       {lastBuild && (
-        <div className="mt-6">
+        <div className="max-w-2xl mx-auto mt-6 flex justify-center">
           <LogViewer
             projectId={params.id}
             deploymentId={params.depId}
@@ -218,22 +201,16 @@ export default async function DeploymentPage(props: { params: Promise<{ id: stri
 
       {/* Live Cinematic Logs */}
       {isActive && (
-        <div className="mt-6">
+        <div className="max-w-4xl mx-auto mt-16 opacity-100 transition-opacity duration-500">
+          <h2 className="text-2xl text-center font-display font-bold uppercase tracking-widest text-text-primary mb-8">
+            {deployment.state}
+          </h2>
           <LiveLogPanel
             projectId={params.id}
             deploymentId={params.depId}
           />
         </div>
       )}
-    </div>
-  );
-}
-
-function Detail({ icon: Icon, label, children }: { icon: React.ComponentType<{ size?: number; className?: string }>; label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <dt className="flex items-center gap-2 text-text-muted"><Icon size={14} />{label}</dt>
-      <dd className="min-w-0 truncate text-right text-text-primary">{children}</dd>
     </div>
   );
 }

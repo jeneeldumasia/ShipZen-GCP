@@ -51,15 +51,15 @@ export function AppMetrics({ projectId }: { projectId: string }) {
   }, [projectId, range]);
 
   return (
-    <section className="card mt-6 p-5">
+    <section className="max-w-5xl mx-auto mt-16">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+        <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-text-primary">
           <Activity size={16} /> Metrics
         </h2>
         <div className="flex gap-1">
           {(["1h", "6h", "24h"] as Range[]).map(r => (
             <button key={r} onClick={() => setRange(r)}
-              className={`px-2.5 py-1 text-xs rounded-md ${r === range ? "bg-brand text-white" : "text-text-secondary hover:text-text-primary"}`}>
+              className={`px-2 py-1 text-xs rounded ${r === range ? "bg-brand text-canvas-bg" : "text-text-secondary hover:text-text-primary"}`}>
               {r}
             </button>
           ))}
@@ -71,7 +71,7 @@ export function AppMetrics({ projectId }: { projectId: string }) {
           const pts = (data?.series[c.key] ?? []) as Point[];
           const latest = [...pts].reverse().find(p => p[1] != null)?.[1];
           return (
-            <div key={c.key} className="rounded-lg border border-canvas-border bg-canvas-raised/40 p-3">
+            <div key={c.key} className="border border-canvas-border rounded p-3">
               <div className="flex items-baseline justify-between mb-1">
                 <span className="text-xs text-text-secondary">{c.title}</span>
                 <span className="text-sm font-mono text-text-primary">{latest != null ? c.format(latest) : "–"}</span>
