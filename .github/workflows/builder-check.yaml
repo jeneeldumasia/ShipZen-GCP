@@ -92,9 +92,9 @@ jobs:
                                       "volumeMounts": [{"name": "workspace", "mountPath": "/workspace"},
                                                        {"name": "buildkitd", "mountPath": "/home/user/.local/share/buildkit"}],
                                       # Rootless BuildKit: uid 1000, no added capabilities. It needs a user
-                                      # namespace (newuidmap is setuid), hence privilege escalation is allowed.
+                                      # namespace (newuidmap is setuid), so allowPrivilegeEscalation is left
+                                      # unset: GKE Sandbox refuses an explicit true.
                                       "securityContext": {"runAsUser": 1000, "runAsGroup": 1000, "runAsNonRoot": True,
-                                                          "allowPrivilegeEscalation": True,
                                                           "seccompProfile": {"type": sec}}}],
                                   "volumes": [{"name": "workspace", "emptyDir": {}}, {"name": "buildkitd", "emptyDir": {}}]}}
                   json.dump(pod, open(f"/tmp/pod-{i}.json", "w"))
