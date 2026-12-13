@@ -59,7 +59,7 @@ export function AppMetrics({ projectId }: { projectId: string }) {
         <div className="flex gap-1">
           {(["1h", "6h", "24h"] as Range[]).map(r => (
             <button key={r} onClick={() => setRange(r)}
-              className={`px-2 py-1 text-xs rounded ${r === range ? "bg-brand text-white" : "text-text-secondary hover:text-text-primary"}`}>
+              className={`px-2 py-1 text-xs rounded ${r === range ? "bg-brand text-canvas-bg" : "text-text-secondary hover:text-text-primary"}`}>
               {r}
             </button>
           ))}

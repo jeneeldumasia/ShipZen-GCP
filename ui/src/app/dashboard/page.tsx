@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { api, auditActor, describeAudit, needsAttention, projectHeadline, Project, PROJECTS_PAGE_SIZE, type AuditLog } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LocalTime } from "@/components/LocalTime";
@@ -42,7 +42,7 @@ export default async function DashboardPage() {
   return (
     <div className="w-full flex flex-col items-center justify-center min-h-[70vh] animate-fade-in">
       {/* Intelligent Greeting */}
-      <div className="w-full max-w-4xl flex items-center justify-between mb-24">
+      <div className="w-full max-w-4xl flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between mb-16">
         <div className="text-left">
           <h1 className="text-5xl font-display font-bold text-text-primary tracking-tighter mb-4"><Greeting /></h1>
           <p className="text-lg text-text-secondary font-serif italic tracking-wide">{systemStatus}</p>
@@ -72,7 +72,7 @@ export default async function DashboardPage() {
               <Link 
                 href={`/projects/${p.id}`} 
                 key={p.id}
-                className="group relative flex flex-col items-center justify-center py-16 px-8 border border-transparent hover:border-canvas-border transition-all duration-[500ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-2"
+                className="group relative flex flex-col items-center justify-center text-center py-12 px-8 border border-transparent hover:border-canvas-border focus-visible:border-canvas-border transition-all duration-[500ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-2"
               >
                 {/* Aura Glow on Hover */}
                 <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-brand/5 blur-2xl transition-opacity duration-700 -z-10 rounded-full" />
@@ -82,6 +82,16 @@ export default async function DashboardPage() {
                   <StatusBadge status={projectHeadline(p)} size="sm" />
                   <span className="text-[10px] font-mono text-text-secondary uppercase tracking-widest">{p.namespace}</span>
                 </div>
+                {/* Where it deploys from and when it last did, so a project
+                    can be told apart without opening it. */}
+                <p className="mt-4 flex items-center gap-2 text-xs text-text-secondary font-mono">
+                  {p.repo_url && <span className="truncate max-w-[16rem]">{repoName(p.repo_url)}{p.branch ? `@${p.branch}` : ""}</span>}
+                  {p.repo_url && <span aria-hidden>·</span>}
+                  {p.latest_deployment_at
+                    ? <span className="whitespace-nowrap">deployed <LocalTime iso={p.latest_deployment_at} /></span>
+                    : <span>no deploys yet</span>}
+                </p>
+                <ArrowUpRight size={16} aria-hidden className="absolute top-4 right-4 text-text-secondary opacity-0 group-hover:opacity-100 transition-opacity" />
               </Link>
             ))}
           </div>
@@ -115,4 +125,9 @@ export default async function DashboardPage() {
       </div>
     </div>
   );
+}
+
+// "https://github.com/acme/shop.git" -> "acme/shop"
+function repoName(url: string): string {
+  return url.replace(/^https?:\/\/(www\.)?github\.com\//, "").replace(/\.git$/, "");
 }

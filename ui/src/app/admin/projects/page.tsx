@@ -14,7 +14,7 @@ const statusClass: Record<string, string> = {
 
 export default async function AdminProjectsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const session = await auth();
-  if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
+  if (!(session as { accessToken?: string })?.accessToken) redirect("/");
 
   const page = pageNumber((await searchParams).page);
   const fetched = await api.projects.list((page - 1) * PROJECTS_PAGE_SIZE, PROJECTS_PAGE_SIZE + 1);

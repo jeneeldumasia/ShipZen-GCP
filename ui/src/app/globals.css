@@ -16,6 +16,16 @@
     --text-primary: #000000;
     --text-secondary: #777777;
     --grid-line: rgba(0, 0, 0, 0.05);
+
+    /* Used by nav items, table rows and the scrollbar; they were never set. */
+    --sidebar-hover: rgba(0, 0, 0, 0.04);
+    --sidebar-text: #777777;
+    --sidebar-heading: #000000;
+    --sidebar-active: #000000;
+    --sidebar-active-text: #ffffff;
+    --brand-light: rgba(0, 0, 0, 0.06);
+    --brand-muted: rgba(0, 0, 0, 0.5);
+    --brand-glow: rgba(0, 0, 0, 0.15);
   }
 
   .dark {
@@ -31,6 +41,15 @@
     --grid-line: rgba(255, 255, 255, 0.05);
     
     --warning: #ea580c;
+
+    --sidebar-hover: rgba(255, 255, 255, 0.04);
+    --sidebar-text: #888888;
+    --sidebar-heading: #ffffff;
+    --sidebar-active: #ffffff;
+    --sidebar-active-text: #000000;
+    --brand-light: rgba(255, 255, 255, 0.08);
+    --brand-muted: rgba(255, 255, 255, 0.5);
+    --brand-glow: rgba(255, 255, 255, 0.15);
   }
 
   *, *::before, *::after {
@@ -50,6 +69,27 @@
   /* Clean Solid Background */
   .bg-mesh {
     background-color: var(--canvas-bg);
+  }
+
+  /* Sliders and checkboxes follow the theme instead of browser blue. */
+  input[type="range"], input[type="checkbox"], input[type="radio"] {
+    accent-color: var(--brand-default);
+  }
+
+  /* Fields without their own background showed the browser's grey fill
+     in dark mode; they now sit on the page like the rest of the UI. */
+  input, textarea, select {
+    background-color: transparent;
+  }
+  select option {
+    background-color: var(--canvas-bg);
+    color: var(--text-primary);
+  }
+
+  /* A visible focus ring for keyboard users, in the theme's colour. */
+  :focus-visible {
+    outline: 1px solid var(--brand-default);
+    outline-offset: 2px;
   }
 
   /* Scrollbar styling */

@@ -46,7 +46,7 @@ export default async function AdminDashboardPage() {
       
       {/* Metrics Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10 animate-fade-in" style={{ animationDuration: '0.3s' }}>
-        <MetricCard label="Total Deployments" value={summary ? summary.deployments : "—"} icon={Box} color="blue"
+        <MetricCard label="Deployments" value={summary ? summary.deployments : "—"} icon={Box} color="blue"
           trend={summary ? `${summary.running} running • ${summary.projects} projects` : "Unavailable"} />
         <MetricCard label="Active Nodes" value={na(`${m.nodes.active} / ${m.nodes.total}`)} icon={Server} color={m.nodes.active === m.nodes.total ? "green" : "amber"} trend="Cluster Capacity" />
         <MetricCard label="Platform Users" value={summary ? summary.users : "—"} icon={Users} color="default" trend="Signed up" />
@@ -72,7 +72,7 @@ export default async function AdminDashboardPage() {
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1">
                   <span className="text-sm font-medium text-text-secondary">ArgoCD Sync</span>
                   <span className={`text-xs font-mono ${m.argocd.status === 'Synced' ? 'text-emerald-500' : 'text-amber-500'}`}>{m.argocd.status}</span>
                 </div>
@@ -82,9 +82,9 @@ export default async function AdminDashboardPage() {
               </div>
               
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1">
                   <span className="text-sm font-medium text-text-secondary">Database Storage</span>
-                  <span className="text-xs font-mono text-text-primary">{m.db.text}</span>
+                  <span className="text-xs font-mono text-text-primary whitespace-nowrap">{m.db.text}</span>
                 </div>
                 <div className="w-full bg-canvas-border h-1.5 rounded-full overflow-hidden">
                   <div className="bg-brand h-full" style={{ width: `${m.db.storage_pct}%` }} />
@@ -92,9 +92,9 @@ export default async function AdminDashboardPage() {
               </div>
               
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1">
                   <span className="text-sm font-medium text-text-secondary">Redis Cache</span>
-                  <span className="text-xs font-mono text-text-primary">{na(`Hit Rate ${m.redis.hit_rate_pct}%`)}</span>
+                  <span className="text-xs font-mono text-text-primary whitespace-nowrap">{na(`Hit Rate ${m.redis.hit_rate_pct}%`)}</span>
                 </div>
                 <div className="w-full bg-canvas-border h-1.5 rounded-full overflow-hidden">
                   <div className="bg-blue-500 h-full" style={{ width: `${m.redis.hit_rate_pct}%` }} />
@@ -102,7 +102,7 @@ export default async function AdminDashboardPage() {
               </div>
 
               <div className="space-y-4 border border-canvas-border rounded-xl p-4 bg-canvas-bg/50">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-1">
                   <span className="text-sm font-medium text-text-secondary">Worker Nodes (CPU)</span>
                   <span className={`text-xs font-mono ${m.nodes.cpu_usage_pct > 80 ? 'text-red-500' : 'text-amber-500'}`}>{na(`${m.nodes.cpu_usage_pct}%`)}</span>
                 </div>

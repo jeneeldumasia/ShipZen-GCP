@@ -23,7 +23,7 @@ function subject(log: AuditLog) {
 
 export default async function AdminAuditPage() {
   const session = await auth();
-  if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
+  if (!(session as { accessToken?: string })?.accessToken) redirect("/");
 
   const logs = await api.admin.auditLogs();
 

@@ -65,7 +65,7 @@ export function PlatformControls({ initial }: { initial: PlatformStatus }) {
           maxLength={300}
           rows={2}
           placeholder="e.g. Maintenance tonight 22:00–22:30 UTC; deploys may be slow."
-          className="w-full rounded-lg border border-canvas-border bg-canvas-bg/50 px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-brand/50"
+          className="input resize-y"
         />
         <div className="flex flex-wrap items-center gap-2">
           {LEVELS.map((l) => (
@@ -98,7 +98,7 @@ export function PlatformControls({ initial }: { initial: PlatformStatus }) {
             type="button"
             disabled={busy || !message.trim()}
             onClick={() => saveBanner(message)}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-brand text-white hover:opacity-90 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-brand text-canvas-bg hover:opacity-90 disabled:opacity-50"
           >
             {live ? "Update" : "Publish"}
           </button>
@@ -137,7 +137,7 @@ export function PlatformControls({ initial }: { initial: PlatformStatus }) {
             disabled={paused}
             placeholder="Reason shown to users (optional)"
             aria-label="Reason shown to users (optional)"
-            className="flex-1 rounded-lg border border-canvas-border bg-canvas-bg/50 px-3 py-1.5 text-sm text-text-primary focus:outline-none focus:border-brand/50 disabled:opacity-60"
+            className="input flex-1 py-1.5 disabled:opacity-60"
           />
           <button
             type="button"

@@ -9,7 +9,7 @@ export function NavLinks({ isAdmin }: { isAdmin?: boolean }) {
 
   return (
     <>
-      <NavPill href="/" icon={<LayoutDashboard size={15} />} label="Dashboard" active={pathname === "/"} />
+      <NavPill href="/dashboard" icon={<LayoutDashboard size={15} />} label="Dashboard" active={pathname === "/" || pathname === "/dashboard"} />
       <NavPill href="/projects" icon={<FolderGit2 size={15} />} label="Projects" active={pathname.startsWith("/projects") && pathname !== "/projects/new"} />
       {isAdmin && <NavPill href="/admin" icon={<Settings size={15} />} label="Admin" active={pathname.startsWith("/admin")} />}
       
@@ -25,13 +25,13 @@ function NavPill({ href, icon, label, active }: { href: string; icon: React.Reac
       href={href}
       className={`group flex items-center gap-2 px-3 py-1.5 rounded-full transition-all ${
         active 
-          ? "bg-canvas-border/40 text-text-primary shadow-sm" 
-          : "text-text-secondary hover:text-text-primary hover:bg-canvas-border/20"
+          ? "bg-brand-light text-text-primary shadow-sm" 
+          : "text-text-secondary hover:text-text-primary hover:bg-sidebar-hover"
       }`}
       title={label}
     >
       {icon}
-      <span className="hidden sm:inline text-xs font-medium">{label}</span>
+      <span className="hidden sm:inline text-xs font-medium whitespace-nowrap">{label}</span>
     </Link>
   );
 }

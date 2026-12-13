@@ -31,8 +31,8 @@ export function AdminSidebar() {
               href={item.href}
               className={`flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive
-                  ? "bg-brand/10 text-brand"
-                  : "text-text-secondary hover:text-text-primary hover:bg-canvas-border/20"
+                  ? "bg-brand-light text-brand"
+                  : "text-text-secondary hover:text-text-primary hover:bg-sidebar-hover"
               }`}
             >
               <Icon size={18} />

@@ -18,6 +18,10 @@ const config: Config = {
           text:    "var(--sidebar-text)",
           heading: "var(--sidebar-heading)",
         },
+        // Used by delete dialogs and errors; they rendered unstyled while
+        // this colour was missing.
+        danger: "#ef4444",
+        background: "var(--canvas-bg)",
         canvas: {
           bg:     "var(--canvas-bg)",
           card:   "var(--canvas-card)",

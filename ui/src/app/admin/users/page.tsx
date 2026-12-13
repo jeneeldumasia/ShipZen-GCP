@@ -10,7 +10,7 @@ export const metadata = { title: "Users" };
 
 export default async function AdminUsersPage() {
   const session = await auth();
-  if (!(session as { accessToken?: string })?.accessToken) redirect("/login");
+  if (!(session as { accessToken?: string })?.accessToken) redirect("/");
 
   const users = await api.admin.users();
 

@@ -62,7 +62,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           >
             <Navigation />
             {/* Pure Canvas Layout */}
-            <div className="w-full min-h-screen flex flex-col items-center pt-24 px-8">
+            <div className="w-full min-h-screen flex flex-col items-center pt-28 pb-16 px-6 sm:px-8">
               <PlatformBanner status={platformStatus} />
               <main className="flex-1 w-full max-w-5xl animate-fade-in z-10 relative">
                 {children}
