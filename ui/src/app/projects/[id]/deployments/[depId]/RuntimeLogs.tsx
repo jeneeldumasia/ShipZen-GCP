@@ -62,7 +62,7 @@ export function RuntimeLogs({ projectId, deploymentId }: { projectId: string; de
   return (
     <section className="max-w-5xl mx-auto mt-16">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-text-primary">
+        <h2 className="section-heading flex items-center gap-2">
           <ScrollText size={16} /> Logs
         </h2>
         <div className="flex items-center gap-2">

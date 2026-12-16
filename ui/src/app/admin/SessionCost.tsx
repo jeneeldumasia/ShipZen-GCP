@@ -46,7 +46,7 @@ export function SessionCost() {
   return (
     <div className="card p-6 animate-fade-in" style={{ animationDuration: "0.45s" }}>
       <div className="flex items-center justify-between mb-6 border-b border-canvas-border pb-4">
-        <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
+        <h2 className="section-heading flex items-center gap-2">
           <DollarSign size={18} className="text-brand" />
           Session Cost
         </h2>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { api, auditActor, describeAudit, needsAttention, projectHeadline, Project, PROJECTS_PAGE_SIZE, type AuditLog } from "@/lib/api";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LocalTime } from "@/components/LocalTime";
@@ -91,7 +91,6 @@ export default async function DashboardPage() {
                     ? <span className="whitespace-nowrap">deployed <LocalTime iso={p.latest_deployment_at} /></span>
                     : <span>no deploys yet</span>}
                 </p>
-                <ArrowUpRight size={16} aria-hidden className="absolute top-4 right-4 text-text-secondary opacity-0 group-hover:opacity-100 transition-opacity" />
               </Link>
             ))}
           </div>

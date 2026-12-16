@@ -50,10 +50,11 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["Geist", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["Syne", "ui-sans-serif", "system-ui", "sans-serif"],
-        serif: ["Playfair Display", "ui-serif", "Georgia", "serif"],
-        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+        // Variables set by next/font in src/app/fonts.ts.
+        sans: ["var(--font-geist)", "Geist", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["var(--font-syne)", "Syne", "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ["var(--font-playfair)", "Playfair Display", "ui-serif", "Georgia", "serif"],
+        mono: ["var(--font-jetbrains-mono)", "JetBrains Mono", "ui-monospace", "monospace"],
       },
       boxShadow: {
         card:  "0 4px 20px -2px rgba(0, 0, 0, 0.05)",

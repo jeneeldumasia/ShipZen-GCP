@@ -58,7 +58,7 @@ export function Scaling({ projectId, initial }: {
     <div className="card overflow-hidden mt-6">
       <div className="px-6 py-4 border-b border-canvas-border flex items-center gap-2">
         <Gauge size={16} className="text-text-secondary" />
-        <h2 className="text-sm font-semibold text-text-primary">Scaling</h2>
+        <h2 className="section-heading">Scaling</h2>
       </div>
       <div className="p-6 space-y-5">
         <div className="grid grid-cols-3 gap-2">
