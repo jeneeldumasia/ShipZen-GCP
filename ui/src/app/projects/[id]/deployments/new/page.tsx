@@ -128,7 +128,7 @@ export default function NewDeploymentPage() {
           <Rocket size={20} className="text-brand" />
         </div>
         <div>
-          <h1 className="text-xl font-semibold text-text-primary">New Deployment</h1>
+          <h1 className="text-2xl font-display font-bold text-text-primary tracking-tight">New Deployment</h1>
           <p className="text-sm text-text-secondary">Paste your repo — the platform handles the rest</p>
         </div>
       </div>

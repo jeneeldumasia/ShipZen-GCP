@@ -60,7 +60,7 @@ export default async function AdminDashboardPage() {
           
           <div className="card p-6 animate-fade-in" style={{ animationDuration: '0.4s' }}>
             <div className="flex items-center justify-between mb-6 border-b border-canvas-border pb-4">
-              <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
+              <h2 className="section-heading flex items-center gap-2">
                 <Network size={18} className="text-brand" />
                 Cluster Infrastructure
               </h2>
@@ -121,7 +121,7 @@ export default async function AdminDashboardPage() {
         {/* Right Column: Audit Logs / Security */}
         <div className="space-y-8">
           <div className="card p-6 h-full animate-fade-in" style={{ animationDuration: '0.6s' }}>
-            <h2 className="text-lg font-bold text-text-primary mb-6 flex items-center gap-2">
+            <h2 className="section-heading mb-6 flex items-center gap-2">
               <Fingerprint size={18} className="text-brand" />
               Security & Audit
             </h2>

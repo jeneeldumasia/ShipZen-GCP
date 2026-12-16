@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { fontVariables } from "./fonts";
 export const metadata: Metadata = {
   title: { default: "ShipZen", template: "%s · ShipZen" },
   description: "Internal Developer Platform",
@@ -38,7 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (!session) {
     return (
       <ViewTransitions>
-        <html lang="en" suppressHydrationWarning>
+        <html lang="en" className={fontVariables} suppressHydrationWarning>
           <body className="bg-canvas-bg min-h-screen antialiased">
             <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
               {children}
@@ -52,7 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <ViewTransitions>
-      <html lang="en" suppressHydrationWarning>
+      <html lang="en" className={fontVariables} suppressHydrationWarning>
         <body className="bg-mesh min-h-screen antialiased">
           <ThemeProvider
             attribute="class"

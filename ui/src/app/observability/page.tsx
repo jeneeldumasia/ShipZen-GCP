@@ -41,7 +41,7 @@ export default function ObservabilityPage() {
              className="card p-6 hover:border-brand transition-colors group">
             <div className="flex items-center gap-3 mb-2">
               <Icon size={18} className="text-brand" />
-              <h2 className="text-sm font-semibold text-text-primary">{title}</h2>
+              <h2 className="section-heading">{title}</h2>
               <ExternalLink size={13} className="ml-auto text-text-secondary group-hover:text-brand" />
             </div>
             <p className="text-sm text-text-secondary">{text}</p>

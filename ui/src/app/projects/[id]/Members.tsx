@@ -92,7 +92,7 @@ export function Members({ projectId }: { projectId: string }) {
     <div className="card overflow-hidden mt-6">
       <div className="px-6 py-4 border-b border-canvas-border flex items-center gap-2">
         <Users size={16} className="text-text-secondary" />
-        <h2 className="text-sm font-semibold text-text-primary">Members</h2>
+        <h2 className="section-heading">Members</h2>
       </div>
       <div className="p-6 space-y-4">
         <p className="text-sm text-text-secondary">

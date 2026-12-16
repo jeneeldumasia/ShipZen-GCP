@@ -107,7 +107,7 @@ export function EnvVars({ projectId }: { projectId: string }) {
     <div className="card overflow-hidden mt-6">
       <div className="px-6 py-4 border-b border-canvas-border flex items-center gap-2">
         <Lock size={16} className="text-text-secondary" />
-        <h2 className="text-sm font-semibold text-text-primary">Environment Variables</h2>
+        <h2 className="section-heading">Environment Variables</h2>
         <button
           type="button"
           onClick={() => setPasting(p => !p)}

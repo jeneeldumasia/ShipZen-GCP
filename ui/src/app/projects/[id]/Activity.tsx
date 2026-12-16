@@ -24,7 +24,7 @@ export async function Activity({ projectId }: { projectId: string }) {
     <div className="card overflow-hidden mt-6">
       <div className="px-6 py-4 border-b border-canvas-border flex items-center gap-2">
         <History size={16} className="text-text-secondary" />
-        <h2 className="text-sm font-semibold text-text-primary">Activity</h2>
+        <h2 className="section-heading">Activity</h2>
       </div>
       {entries === null ? (
         <p className="px-6 py-4 text-sm text-text-secondary">Activity couldn&apos;t load right now. Reload the page to try again.</p>

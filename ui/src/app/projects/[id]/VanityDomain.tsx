@@ -59,7 +59,7 @@ export function VanityDomain({ projectId, initial }: { projectId: string; initia
     <div className="card overflow-hidden mt-6">
       <div className="px-6 py-4 border-b border-canvas-border flex items-center gap-2">
         <Globe size={16} className="text-text-secondary" />
-        <h2 className="text-sm font-semibold text-text-primary">Vanity URL</h2>
+        <h2 className="section-heading">Vanity URL</h2>
         <span className="text-xs text-text-secondary">Free · always points at the live release</span>
       </div>
 

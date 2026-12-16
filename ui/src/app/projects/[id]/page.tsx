@@ -142,7 +142,7 @@ export default async function ProjectPage({ params, searchParams }: {
       {/* Deployments */}
       <div className="card overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-canvas-border">
-          <h2 className="text-sm font-semibold text-text-primary">Deployments</h2>
+          <h2 className="section-heading">Deployments</h2>
           {writable && (
             <Link href={`/projects/${project.id}/deployments/new`} className="btn-primary text-xs py-1.5 px-3">
               <Plus size={13} /> Deploy
@@ -181,11 +181,11 @@ export default async function ProjectPage({ params, searchParams }: {
           <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-canvas-border bg-black/5 dark:bg-white/5">
-                <th className="text-left px-6 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide">Repository</th>
-                <th className="text-left px-6 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide">State</th>
-                <th className="text-left px-6 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide">Port</th>
-                <th className="text-left px-6 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide">Updated</th>
+              <tr className="border-b border-canvas-border">
+                <th className="text-left px-6 py-3 text-[10px] font-mono font-medium text-text-secondary uppercase tracking-widest">Repository</th>
+                <th className="text-left px-6 py-3 text-[10px] font-mono font-medium text-text-secondary uppercase tracking-widest">State</th>
+                <th className="text-left px-6 py-3 text-[10px] font-mono font-medium text-text-secondary uppercase tracking-widest">Port</th>
+                <th className="text-left px-6 py-3 text-[10px] font-mono font-medium text-text-secondary uppercase tracking-widest">Updated</th>
                 <th className="px-6 py-3" />
               </tr>
             </thead>

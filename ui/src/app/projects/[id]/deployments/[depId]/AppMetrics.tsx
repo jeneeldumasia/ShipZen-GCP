@@ -53,7 +53,7 @@ export function AppMetrics({ projectId }: { projectId: string }) {
   return (
     <section className="max-w-5xl mx-auto mt-16">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-text-primary">
+        <h2 className="section-heading flex items-center gap-2">
           <Activity size={16} /> Metrics
         </h2>
         <div className="flex gap-1">
